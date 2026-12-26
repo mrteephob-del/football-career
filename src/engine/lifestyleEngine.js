@@ -1025,24 +1025,40 @@ export const LIFESTYLE_TIERS = [
 ];
 
 export const LIFESTYLE_ITEMS = [
+  // ---- โภชนาการ & การกิน (NUTRITION) ----
   {
-    id: 'PRO_BOOTS',
-    name: 'สตั๊ดรุ่นท็อปสั่งตัดพิเศษ',
-    category: 'GEAR',
-    priceThb: 12000,
-    resaleRate: 0.4,
-    trainingXpBonus: 0.05,
-    fatigueBonus: 0,
-    injuryReduction: 0.05,
-    moraleOnBuy: 4,
-    hypeOnBuy: 2,
-    description: 'น้ำหนักเบา กระชับเท้า ช่วยเร่งพัฒนาทักษะและลดแรงกระแทก',
-    effectText: 'XP ซ้อม +5%, ลดเสี่ยงเจ็บ 5%',
+    id: 'SUPPLEMENT_PLAN',
+    name: 'โปรแกรมอาหารเสริม & วิตามินระดับโปร',
+    category: 'NUTRITION',
+    priceThb: 22000,
+    resaleRate: 0,
+    trainingXpBonus: 0.03,
+    fatigueBonus: -2,
+    injuryReduction: 0.06,
+    moraleOnBuy: 3,
+    hypeOnBuy: 1,
+    description: 'จัดชุดเวย์โปรตีน อิเล็กโทรไลต์ และวิตามินฟื้นฟูร่างกายตามตารางแข่ง',
+    effectText: 'ฟื้นความล้า -2/สัปดาห์, XP ซ้อม +3%, ลดเสี่ยงเจ็บ 6%',
   },
+  {
+    id: 'PERSONAL_CHEF',
+    name: 'นักโภชนาการ & เชฟส่วนตัว',
+    category: 'NUTRITION',
+    priceThb: 65000,
+    resaleRate: 0,
+    trainingXpBonus: 0.04,
+    fatigueBonus: -3,
+    injuryReduction: 0.12,
+    moraleOnBuy: 6,
+    hypeOnBuy: 4,
+    description: 'วางแผนสารอาหารและคุมแคลอรีทุกมื้อตามโปรแกรมแข่ง ช่วยให้ฟิตเต็มร้อยทุกสัปดาห์',
+    effectText: 'ฟื้นความล้า -3/สัปดาห์, ลดเสี่ยงเจ็บ 12%, XP ซ้อม +4%',
+  },
+  // ---- สุขภาพ & การแพทย์ (HEALTH) ----
   {
     id: 'HOME_GYM',
     name: 'ห้องฟิตเนส & อ่างน้ำแข็งส่วนตัว',
-    category: 'WELLNESS',
+    category: 'HEALTH',
     priceThb: 45000,
     resaleRate: 0.6,
     trainingXpBonus: 0.06,
@@ -1054,23 +1070,9 @@ export const LIFESTYLE_ITEMS = [
     effectText: 'ฟื้นความล้า -3/สัปดาห์, XP ซ้อม +6%, ลดเสี่ยงเจ็บ 10%',
   },
   {
-    id: 'PERSONAL_CHEF',
-    name: 'นักโภชนาการ & เชฟส่วนตัว',
-    category: 'STAFF',
-    priceThb: 65000,
-    resaleRate: 0,
-    trainingXpBonus: 0.04,
-    fatigueBonus: -3,
-    injuryReduction: 0.12,
-    moraleOnBuy: 6,
-    hypeOnBuy: 4,
-    description: 'วางแผนสารอาหารตามโปรแกรมแข่ง ช่วยให้ฟิตเต็มร้อยทุกสัปดาห์',
-    effectText: 'ฟื้นความล้า -3/สัปดาห์, ลดเสี่ยงเจ็บ 12%, XP ซ้อม +4%',
-  },
-  {
     id: 'PRIVATE_PHYSIO',
     name: 'ทีมกายภาพบำบัดส่วนตัว',
-    category: 'STAFF',
+    category: 'HEALTH',
     priceThb: 110000,
     resaleRate: 0,
     trainingXpBonus: 0.03,
@@ -1078,8 +1080,108 @@ export const LIFESTYLE_ITEMS = [
     injuryReduction: 0.25,
     moraleOnBuy: 6,
     hypeOnBuy: 5,
-    description: 'ดูแลกล้ามเนื้อและป้องกันอาการบาดเจ็บระดับพรีเมียม',
+    description: 'นวดคลายกล้ามเนื้อ ประคบฟื้นฟู และป้องกันอาการบาดเจ็บระดับพรีเมียม',
     effectText: 'ลดโอกาสบาดเจ็บ 25%, ฟื้นความล้า -4/สัปดาห์',
+  },
+  {
+    id: 'SPORTS_DOCTOR',
+    name: 'แพทย์เวชศาสตร์การกีฬาส่วนตัว',
+    category: 'HEALTH',
+    priceThb: 165000,
+    resaleRate: 0,
+    trainingXpBonus: 0.02,
+    fatigueBonus: -4,
+    injuryReduction: 0.28,
+    moraleOnBuy: 7,
+    hypeOnBuy: 5,
+    description: 'ตรวจเช็กค่าเลือด หัวใจ และความสมบูรณ์ของกล้ามเนื้อแบบเจาะลึกทุกสัปดาห์',
+    effectText: 'ลดโอกาสบาดเจ็บ 28%, ฟื้นความล้า -4/สัปดาห์',
+  },
+  {
+    id: 'SLEEP_RECOVERY_LAB',
+    name: 'ผู้เชี่ยวชาญการนอน & ห้องออกซิเจนบำบัด',
+    category: 'HEALTH',
+    priceThb: 220000,
+    resaleRate: 0.5,
+    trainingXpBonus: 0.04,
+    fatigueBonus: -5,
+    injuryReduction: 0.15,
+    moraleOnBuy: 8,
+    hypeOnBuy: 6,
+    description: 'ตู้ Hyperbaric Oxygen และโปรแกรมคุมคุณภาพการนอนแบบนักเตะระดับโลก',
+    effectText: 'ฟื้นความล้า -5/สัปดาห์, ลดเสี่ยงเจ็บ 15%, XP ซ้อม +4%',
+  },
+  // ---- ฝึกซ้อม & จิตวิทยา (PERFORMANCE) ----
+  {
+    id: 'PRO_BOOTS',
+    name: 'สตั๊ดรุ่นท็อปสั่งตัดพิเศษ',
+    category: 'PERFORMANCE',
+    priceThb: 12000,
+    resaleRate: 0.4,
+    trainingXpBonus: 0.05,
+    fatigueBonus: 0,
+    injuryReduction: 0.05,
+    moraleOnBuy: 4,
+    hypeOnBuy: 2,
+    description: 'น้ำหนักเบา กระชับเท้า ช่วยเร่งพัฒนาทักษะและลดแรงกระแทก',
+    effectText: 'XP ซ้อม +5%, ลดเสี่ยงเจ็บ 5%',
+  },
+  {
+    id: 'SPORTS_PSYCHOLOGIST',
+    name: 'นักจิตวิทยาการกีฬาส่วนตัว',
+    category: 'PERFORMANCE',
+    priceThb: 75000,
+    resaleRate: 0,
+    trainingXpBonus: 0.04,
+    fatigueBonus: -2,
+    injuryReduction: 0.05,
+    moraleOnBuy: 12,
+    hypeOnBuy: 3,
+    description: 'ฝึกสมาธิ ความนิ่งภายใต้แรงกดดัน และรักษาขวัญกำลังใจในเกมใหญ่',
+    effectText: 'Morale +12, XP ซ้อม +4%, ฟื้นความล้า -2/สัปดาห์',
+  },
+  {
+    id: 'STRENGTH_COACH',
+    name: 'โค้ชฟิตเนส & สปีดส่วนตัว',
+    category: 'PERFORMANCE',
+    priceThb: 85000,
+    resaleRate: 0,
+    trainingXpBonus: 0.09,
+    fatigueBonus: 0,
+    injuryReduction: 0.08,
+    moraleOnBuy: 5,
+    hypeOnBuy: 4,
+    description: 'ติวเข้มการออกตัว ความคล่องตัว และความแข็งแกร่งเฉพาะตำแหน่งนอกเวลาซ้อมสโมสร',
+    effectText: 'XP ซ้อม +9%, ลดเสี่ยงเจ็บ 8%',
+  },
+  {
+    id: 'VIDEO_ANALYST',
+    name: 'นักวิเคราะห์วิดีโอ & แท็กติกส่วนตัว',
+    category: 'PERFORMANCE',
+    priceThb: 95000,
+    resaleRate: 0,
+    trainingXpBonus: 0.08,
+    fatigueBonus: 0,
+    injuryReduction: 0,
+    moraleOnBuy: 5,
+    hypeOnBuy: 4,
+    description: 'เจาะลึกคลิปคู่แข่งและตำแหน่งการยืน ช่วยพัฒนาทักษะและการตัดสินใจไวขึ้น',
+    effectText: 'XP ซ้อม +8%, Morale +5',
+  },
+  // ---- ภาพลักษณ์ & PR ส่วนตัว (PR_MEDIA / ASSET) ----
+  {
+    id: 'PR_SOCIAL_MANAGER',
+    name: 'ทีมดูแลภาพลักษณ์ & โซเชียลส่วนตัว',
+    category: 'PR_MEDIA',
+    priceThb: 120000,
+    resaleRate: 0,
+    trainingXpBonus: 0,
+    fatigueBonus: -1,
+    injuryReduction: 0,
+    moraleOnBuy: 8,
+    hypeOnBuy: 18,
+    description: 'ดูแลสื่อ ปั้นคอนเทนต์ และบริหารภาพลักษณ์ให้แบรนด์สปอนเซอร์จับตามอง',
+    effectText: 'Media Hype +18, Morale +8',
   },
   {
     id: 'SPORTS_CAR',
@@ -1236,9 +1338,177 @@ export function getLifestyleTier(tierId) {
 /**
  * Computes combined passive bonuses from current lifestyle tier + owned items.
  */
+/**
+ * Evaluates the Personal Staff Market Quality based on the league's region,
+ * tier, and competition intensity. Higher-intensity leagues offer stronger
+ * (and pricier) specialists; lower-intensity leagues have modest local staff.
+ */
+export function getStaffMarketQuality(league = null, country = null) {
+  const conf = country?.confederation || league?.confederation || 'AFC';
+  const tier = league?.tier ?? 1;
+  const isYouth = league?.type === 'YOUTH';
+  const countryId = country?.id || league?.country_id || 'THA';
+
+  // 1. World-Class Tier: Top European Division 1 (Premier League, La Liga, Serie A, Bundesliga, Ligue 1)
+  if (conf === 'UEFA' && !isYouth && tier === 1) {
+    return {
+      id: 'WORLD_CLASS',
+      label: 'ระดับโลก (World-Class)',
+      stars: 5,
+      qualityMult: 1.35,
+      priceMult: 1.3,
+      badgeTone: 'bg-amber-400/20 text-amber-200 border-amber-400/45',
+    };
+  }
+
+  // 2. Elite Pro Tier: UEFA Div 2, CONMEBOL Div 1, Top AFC Div 1 (JPN/KOR/SAU), CONCACAF Div 1
+  if (
+    (conf === 'UEFA' && !isYouth && tier === 2) ||
+    (conf === 'CONMEBOL' && !isYouth && tier === 1) ||
+    (conf === 'CONCACAF' && !isYouth && tier === 1) ||
+    (conf === 'AFC' && !isYouth && tier === 1 && ['JPN', 'KOR', 'SAU'].includes(countryId))
+  ) {
+    return {
+      id: 'ELITE_PRO',
+      label: 'ระดับโปรชั้นนำ (Elite Pro)',
+      stars: 4,
+      qualityMult: 1.15,
+      priceMult: 1.1,
+      badgeTone: 'bg-emerald-400/20 text-emerald-200 border-emerald-400/45',
+    };
+  }
+
+  // 3. Standard Pro Tier: UEFA Youth Academies, Other Senior Leagues (Thai League 1, CAF Div 1, Div 2/3)
+  if ((conf === 'UEFA' && isYouth) || (!isYouth && conf !== 'OFC')) {
+    return {
+      id: 'STANDARD_PRO',
+      label: 'ระดับอาชีพมาตรฐาน (Standard)',
+      stars: 3,
+      qualityMult: 1.0,
+      priceMult: 1.0,
+      badgeTone: 'bg-sky-400/20 text-sky-200 border-sky-400/45',
+    };
+  }
+
+  // 4. Local / Developing Tier: Non-UEFA Youth Leagues & OFC
+  return {
+    id: 'DEVELOPING',
+    label: 'ระดับท้องถิ่น (Developing)',
+    stars: 2,
+    qualityMult: 0.75,
+    priceMult: 0.85,
+    badgeTone: 'bg-slate-400/20 text-slate-200 border-slate-400/40',
+  };
+}
+
+/**
+ * Computes regional price and league-scaled performance stats for a personal staff/gear item.
+ */
+export function getRegionalStaffItemStats(item, league = null, country = null) {
+  const countryId = country?.id || league?.country_id || 'ENG';
+  const market = getStaffMarketQuality(league, country);
+  const price = getScaledPrice(Math.round((item.priceThb || 0) * market.priceMult), countryId);
+  const trainingXpBonus = Number(((item.trainingXpBonus || 0) * market.qualityMult).toFixed(3));
+  const fatigueBonus =
+    item.fatigueBonus < 0
+      ? Math.min(-1, Math.round(item.fatigueBonus * market.qualityMult))
+      : 0;
+  const injuryReduction = Number(((item.injuryReduction || 0) * market.qualityMult).toFixed(3));
+
+  const parts = [];
+  if (trainingXpBonus > 0) parts.push(`XP ซ้อม +${Math.round(trainingXpBonus * 100)}%`);
+  if (fatigueBonus < 0) parts.push(`ฟื้นความล้า ${fatigueBonus}/สัปดาห์`);
+  if (injuryReduction > 0) parts.push(`ลดเสี่ยงเจ็บ ${Math.round(injuryReduction * 100)}%`);
+  if (item.moraleOnBuy > 0 && parts.length < 3) parts.push(`Morale +${item.moraleOnBuy}`);
+  if (item.hypeOnBuy >= 8) parts.push(`Media Hype +${item.hypeOnBuy}`);
+
+  return {
+    market,
+    price,
+    trainingXpBonus,
+    fatigueBonus,
+    injuryReduction,
+    effectText: parts.length > 0 ? parts.join(', ') : item.effectText,
+  };
+}
+
+/**
+ * Converts a monetary amount between two country currencies using CURRENCY_SCALES.
+ */
+export function convertCurrencyAmount(amount, fromCountryId, toCountryId) {
+  if (!amount || fromCountryId === toCountryId) return Math.round(amount || 0);
+  const fromC = getCountryById(fromCountryId || 'THA');
+  const toC = getCountryById(toCountryId || 'THA');
+  const fromScale = CURRENCY_SCALES[fromC?.currency] ?? CURRENCY_SCALES[fromC?.id] ?? 1;
+  const toScale = CURRENCY_SCALES[toC?.currency] ?? CURRENCY_SCALES[toC?.id] ?? 1;
+  if (!fromScale || fromScale === toScale) return Math.round(amount);
+  return Math.max(0, Math.round((amount / fromScale) * toScale));
+}
+
+/**
+ * Automatically converts player cash + entire investment portfolio when transferring across countries.
+ */
+export function convertPlayerFinancesForCountry(player, fromCountryId, toCountryId) {
+  if (!player || !fromCountryId || !toCountryId || fromCountryId === toCountryId) {
+    return { updatedPlayer: player, converted: false };
+  }
+  const ls = ensureLifestyleState(player);
+  const convertedMoney = convertCurrencyAmount(player.money || 0, fromCountryId, toCountryId);
+
+  const nextInvestments = {};
+  for (const [prodId, pos] of Object.entries(ls.investments || {})) {
+    if (!pos) continue;
+    nextInvestments[prodId] = {
+      ...pos,
+      principal: convertCurrencyAmount(pos.principal || 0, fromCountryId, toCountryId),
+      currentValue: convertCurrencyAmount(pos.currentValue || 0, fromCountryId, toCountryId),
+      totalDividends: convertCurrencyAmount(pos.totalDividends || 0, fromCountryId, toCountryId),
+      lastYield: convertCurrencyAmount(pos.lastYield || 0, fromCountryId, toCountryId),
+    };
+  }
+
+  return {
+    converted: true,
+    oldMoney: player.money || 0,
+    newMoney: convertedMoney,
+    updatedPlayer: {
+      ...player,
+      money: convertedMoney,
+      lifestyle: {
+        ...ls,
+        investments: nextInvestments,
+      },
+    },
+  };
+}
+
+/**
+ * Releases all hired personal staff when transferring to a different league
+ * so the player must recruit new local/regional staff in the new league.
+ */
+export function clearPersonalStaffOnLeagueTransfer(player) {
+  if (!player) return { updatedPlayer: player, clearedCount: 0 };
+  const ls = ensureLifestyleState(player);
+  const clearedCount = ls.ownedItems.length;
+  if (clearedCount === 0) return { updatedPlayer: player, clearedCount: 0 };
+
+  return {
+    clearedCount,
+    updatedPlayer: {
+      ...player,
+      lifestyle: {
+        ...ls,
+        ownedItems: [],
+        staffQualityMult: 1.0,
+      },
+    },
+  };
+}
+
 export function getLifestyleBonuses(player) {
   const ls = ensureLifestyleState(player);
   const house = getHouseById(ls.currentHouseId);
+  const staffMult = typeof ls.staffQualityMult === 'number' ? ls.staffQualityMult : 1.0;
   let fatigueBonus = house.fatigueBonus || 0;
   let fitnessBonus = house.fitnessBonus || 0;
   let moraleBonus = house.moraleBonus || 0;
@@ -1249,9 +1519,9 @@ export function getLifestyleBonuses(player) {
   for (const itemId of ls.ownedItems) {
     const item = LIFESTYLE_ITEMS.find((i) => i.id === itemId);
     if (!item) continue;
-    fatigueBonus += item.fatigueBonus || 0;
-    trainingXpBonus += item.trainingXpBonus || 0;
-    injuryReduction += item.injuryReduction || 0;
+    fatigueBonus += item.fatigueBonus < 0 ? Math.min(-1, Math.round(item.fatigueBonus * staffMult)) : 0;
+    trainingXpBonus += (item.trainingXpBonus || 0) * staffMult;
+    injuryReduction += (item.injuryReduction || 0) * staffMult;
   }
 
   for (const shopId of ls.ownedShopItems) {
@@ -1480,9 +1750,9 @@ export function processWeeklyFinances(player, countryId = 'ENG') {
 }
 
 /**
- * Buy a lifestyle item/staff upgrade.
+ * Buy a lifestyle item/staff upgrade (scaled by current league & regional staff market quality).
  */
-export function purchaseLifestyleItem(player, itemId, countryId = 'ENG') {
+export function purchaseLifestyleItem(player, itemId, countryId = 'ENG', league = null) {
   const item = LIFESTYLE_ITEMS.find((i) => i.id === itemId);
   if (!item) return { ok: false, reason: 'ไม่พบรายการที่เลือก' };
 
@@ -1491,7 +1761,9 @@ export function purchaseLifestyleItem(player, itemId, countryId = 'ENG') {
     return { ok: false, reason: 'คุณมีรายการนี้แล้ว' };
   }
 
-  const price = getScaledPrice(item.priceThb, countryId);
+  const country = getCountryById(countryId);
+  const regional = getRegionalStaffItemStats(item, league, country);
+  const price = regional.price;
   if ((player.money || 0) < price) {
     return { ok: false, reason: 'เงินสดไม่เพียงพอ' };
   }
@@ -1504,10 +1776,17 @@ export function purchaseLifestyleItem(player, itemId, countryId = 'ENG') {
     lifestyle: {
       ...ls,
       ownedItems: [...ls.ownedItems, item.id],
+      staffQualityMult: regional.market.qualityMult,
     },
   };
 
-  return { ok: true, item, price, updatedPlayer };
+  return {
+    ok: true,
+    item: { ...item, effectText: regional.effectText },
+    price,
+    market: regional.market,
+    updatedPlayer,
+  };
 }
 
 /**

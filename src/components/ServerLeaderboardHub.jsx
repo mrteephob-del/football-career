@@ -150,9 +150,6 @@ export default function ServerLeaderboardHub() {
             <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
               ทำเนียบนักเตะเซิร์ฟเวอร์กลาง
             </h2>
-            <p className="text-xs sm:text-sm text-slate-300">
-              ดูอันดับ สโมสรปัจจุบัน ค่าพลัง และตู้ถ้วยรางวัลของผู้เล่นทุกคนในเซิร์ฟเวอร์แบบเรียลไทม์
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -173,12 +170,12 @@ export default function ServerLeaderboardHub() {
             >
               {authUser ? (
                 <>
-                  <CloudUpload className="w-4 h-4" />
+                  
                   <span>{cloudSyncStatus === 'syncing' ? 'กำลังซิงก์...' : 'ซิงก์อันดับของฉัน'}</span>
                 </>
               ) : (
                 <>
-                  <Cloud className="w-4 h-4" />
+                  
                   <span>ล็อกอินเพื่อขึ้นบอร์ด</span>
                 </>
               )}
@@ -192,7 +189,7 @@ export default function ServerLeaderboardHub() {
         <section className="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-              <Radio className="w-3.5 h-3.5 text-rose-500 animate-pulse" />
+              
               ความเคลื่อนไหวล่าสุดในเซิร์ฟเวอร์ (Live World Feed)
             </h3>
             <span className="text-[10px] font-bold text-slate-400">
@@ -249,7 +246,7 @@ export default function ServerLeaderboardHub() {
                       : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-400'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  
                   <span>{tab.label}</span>
                 </button>
               );
@@ -312,7 +309,7 @@ export default function ServerLeaderboardHub() {
           </div>
         ) : filteredRows.length === 0 ? (
           <div className="p-10 text-center space-y-3">
-            <Globe className="w-10 h-10 text-slate-300 mx-auto" />
+            
             <p className="text-sm font-extrabold text-slate-700">ยังไม่มีนักเตะในอันดับนี้</p>
             <p className="text-xs text-slate-500">
               ล็อกอินด้วย Google เพื่อเป็นคนแรกที่บันทึกชื่อขึ้นทำเนียบเซิร์ฟเวอร์กลาง!
@@ -323,7 +320,7 @@ export default function ServerLeaderboardHub() {
                 onClick={() => setAuthModalOpen(true)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
               >
-                <Cloud className="w-4 h-4" />
+                
                 <span>เข้าสู่ระบบ / สมัครสมาชิก</span>
               </button>
             )}
@@ -470,9 +467,18 @@ export default function ServerLeaderboardHub() {
         const clubObj = p.club_id ? getClubById(p.club_id) : null;
         const diff = getDifficultyConfig(p.difficulty);
         const repTier = getReputationTier(p.reputation ?? 12);
-        const clubTrophies = Array.isArray(p.trophies?.clubTrophies) ? p.trophies.clubTrophies : [];
-        const indivAwards = Array.isArray(p.trophies?.individualAwards) ? p.trophies.individualAwards : [];
-        const intlTrophies = Array.isArray(p.trophies?.internationalTrophies) ? p.trophies.internationalTrophies : [];
+        const clubTrophies = [
+          ...(Array.isArray(p.trophies?.club) ? p.trophies.club : []),
+          ...(Array.isArray(p.trophies?.clubTrophies) ? p.trophies.clubTrophies : []),
+        ];
+        const indivAwards = [
+          ...(Array.isArray(p.trophies?.individual) ? p.trophies.individual : []),
+          ...(Array.isArray(p.trophies?.individualAwards) ? p.trophies.individualAwards : []),
+        ];
+        const intlTrophies = [
+          ...(Array.isArray(p.trophies?.international) ? p.trophies.international : []),
+          ...(Array.isArray(p.trophies?.internationalTrophies) ? p.trophies.internationalTrophies : []),
+        ];
 
         return (
           <div
@@ -572,7 +578,7 @@ export default function ServerLeaderboardHub() {
                 {/* 8 Attributes */}
                 <div className="space-y-2.5">
                   <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                    <UserCircle2 className="w-4 h-4 text-emerald-600" />
+                    
                     ค่าพลังนักเตะ (Attributes)
                   </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 bg-slate-50 rounded-xl border border-slate-200/70 p-4">
@@ -590,7 +596,7 @@ export default function ServerLeaderboardHub() {
                 {/* Transfermarkt-Style Season-by-Season Career History */}
                 <div className="space-y-2.5">
                   <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                    <History className="w-4 h-4 text-sky-600" />
+                    
                     ประวัติเส้นทางอาชีพรายฤดูกาล (Career History)
                   </h4>
 
@@ -621,7 +627,7 @@ export default function ServerLeaderboardHub() {
                             <tr key={h.id} className="hover:bg-slate-50/70">
                               <td className="py-2 px-3 font-stat font-bold text-slate-700 whitespace-nowrap">
                                 <span className="inline-flex items-center gap-1">
-                                  <Calendar className="w-3 h-3 text-slate-400" />
+                                  
                                   {h.season_label || `S${h.season}`}
                                 </span>
                               </td>
@@ -661,7 +667,7 @@ export default function ServerLeaderboardHub() {
                 {/* Trophy Cabinet & Awards */}
                 <div className="space-y-2.5">
                   <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                    <Trophy className="w-4 h-4 text-amber-500" />
+                    
                     ตู้ถ้วยแชมป์ & รางวัลเกียรติยศ ({p.total_trophies} รายการ)
                   </h4>
 
@@ -683,7 +689,7 @@ export default function ServerLeaderboardHub() {
                             </span>
                           </div>
                           <span className="font-stat text-[11px] font-bold text-amber-800 shrink-0">
-                            {item.seasonLabel || (item.season ? `ฤดูกาล ${item.season}` : '')}
+                            {item.seasonTag || item.seasonLabel || (item.season ? `ฤดูกาล ${item.season}` : '')}
                           </span>
                         </div>
                       ))}

@@ -1,42 +1,56 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Briefcase,
   Calendar,
   CheckCircle2,
+  ChevronRight,
   Cloud,
   Crown,
   Dumbbell,
   Globe,
+  HardDrive,
   LayoutDashboard,
   Moon,
   PiggyBank,
+  Play,
   RotateCcw,
-  Sparkles,
   Sun,
   Trophy,
   UserCircle2,
   Users,
+  Volume2,
+  VolumeX,
   Wallet,
 } from 'lucide-react';
 import { SQUAD_ROLE_LABELS, getNationalityById } from '../data/mockDatabase';
 import { calculateOVR, formatCurrency } from '../engine/playerEngine';
-import { formatFollowers, getReputationTier } from '../engine/fameEngine';
+import { formatFollowers } from '../engine/fameEngine';
 import { getDifficultyConfig } from '../engine/difficultyEngine';
 import { TOTAL_SEASON_WEEKS } from '../engine/calendarEngine';
 import { useGame } from '../context/GameContext';
 import { ClubBadge, OvrBadge } from './ui/StatHelpers';
 import PitchPathLogo from './ui/PitchPathLogo';
+import PlayerAvatar from './ui/PlayerAvatar';
+import GameIcon3D from './ui/GameIcon3D';
 import ClubProfileModal from './ClubProfileModal';
+import {
+  isSoundEnabled,
+  playClick,
+  playTabSwitch,
+  subscribeSoundChange,
+  toggleSound,
+} from '../lib/soundEngine';
 
 const NAV_ITEMS = [
-  { id: 'HOME', label: 'หน้าหลัก', shortLabel: 'หลัก', icon: LayoutDashboard },
-  { id: 'TRAINING', label: 'ฝึกซ้อม', shortLabel: 'ซ้อม', icon: Dumbbell },
-  { id: 'LEAGUE', label: 'ตารางลีก', shortLabel: 'ลีก', icon: Trophy },
-  { id: 'NATIONAL', label: 'ทีมชาติ & บอลโลก', shortLabel: 'ทีมชาติ', icon: Globe },
-  { id: 'LIFESTYLE', label: 'ชีวิต & การลงทุน', shortLabel: 'ลงทุน', icon: PiggyBank },
-  { id: 'MARKET', label: 'ตลาด & สัญญา', shortLabel: 'สัญญา', icon: Briefcase },
-  { id: 'SERVER', label: 'เซิร์ฟเวอร์ & อันดับ', shortLabel: 'อันดับ', icon: Crown },
-  { id: 'PROFILE', label: 'โปรไฟล์ & รางวัล', shortLabel: 'โปรไฟล์', icon: UserCircle2 },
+  { id: 'HOME', label: 'ภาพรวม', shortLabel: 'ภาพรวม', icon: LayoutDashboard, icon3d: 'home' },
+  { id: 'PROFILE', label: 'ตัวละคร', shortLabel: 'ตัวละคร', icon: UserCircle2, icon3d: 'profile' },
+  { id: 'TRAINING', label: 'ฝึกซ้อม', shortLabel: 'ซ้อม', icon: Dumbbell, icon3d: 'training' },
+  { id: 'LEAGUE', label: 'ตารางลีก', shortLabel: 'ลีก', icon: Trophy, icon3d: 'league' },
+  { id: 'MARKET', label: 'ตลาดซื้อขาย', shortLabel: 'ตลาด', icon: Briefcase, icon3d: 'market' },
+  { id: 'LIFESTYLE', label: 'ไลฟ์สไตล์', shortLabel: 'ไลฟ์สไตล์', icon: PiggyBank, icon3d: 'lifestyle' },
+  { id: 'NATIONAL', label: 'ทีมชาติ', shortLabel: 'ทีมชาติ', icon: Globe, icon3d: 'national' },
+  { id: 'SERVER', label: 'Leaderboard', shortLabel: 'อันดับ', icon: Crown, icon3d: 'leaderboard' },
 ];
 
 export default function LayoutShell({ children }) {
@@ -46,6 +60,8 @@ export default function LayoutShell({ children }) {
     setActiveTab,
     openClubProfile,
     authUser,
+    sessionMode,
+    goToSaveSelect,
     cloudSyncStatus,
     setAuthModalOpen,
     theme,
@@ -54,17 +70,23 @@ export default function LayoutShell({ children }) {
     totalSeasonWeeks,
     currentClub,
     currentLeague,
+    currentFixture,
     currencySymbol,
+    proceedWeekOrMatch,
     resetCareer,
   } = useGame();
-  const { player, season, week, lastSavedAt } = state;
+  const { player, week } = state;
 
   const activeIdx = Math.max(0, NAV_ITEMS.findIndex((i) => i.id === activeTab));
   const prevIdxRef = useRef(activeIdx);
   const [navDirection, setNavDirection] = useState('down');
+  const [soundOn, setSoundOn] = useState(isSoundEnabled);
+
+  useEffect(() => subscribeSoundChange(setSoundOn), []);
 
   useEffect(() => {
     if (activeIdx !== prevIdxRef.current) {
+      playTabSwitch();
       setNavDirection(activeIdx > prevIdxRef.current ? 'down' : 'up');
       prevIdxRef.current = activeIdx;
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -72,254 +94,89 @@ export default function LayoutShell({ children }) {
   }, [activeIdx]);
 
   if (!player) return null;
+
   const ovr = calculateOVR(player.attributes, player.position);
   const nation = getNationalityById(player.nationality_id);
+  const clubColor = currentClub?.primary_color || '#059669';
+  const clubSecondary = currentClub?.secondary_color || '#34D399';
+  const hasUpcomingMatch = Boolean(currentFixture);
 
   const handleConfirmReset = () => {
-    if (window.confirm('ต้องการลบเซฟปัจจุบันและเริ่มอาชีพนักเตะใหม่ตั้งแต่ต้นใช่หรือไม่?')) {
+    if (window.confirm('คุณต้องการล้างอาชีพปัจจุบันและเริ่มใหม่ทั้งหมดใช่หรือไม่?')) {
       resetCareer();
     }
   };
 
+  const handleContinueCommand = () => {
+    playClick();
+    proceedWeekOrMatch?.();
+  };
+
   return (
-    <div className="min-h-screen bg-[#F8F7F3] flex flex-col lg:flex-row">
-      {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-slate-200/80 z-30">
-        {/* Brand */}
-        <div className="px-4 py-4 border-b border-slate-100 flex items-center justify-between">
-          <PitchPathLogo size={38} subtitle={`ฤดูกาล ${gameDate.seasonLabel}`} />
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
-            title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}
-          >
-            {theme === 'dark' ? (
-              <Sun className="w-4 h-4 text-amber-400" />
-            ) : (
-              <Moon className="w-4 h-4 text-slate-600" />
-            )}
-          </button>
+    <div
+      className="min-h-screen w-full flex flex-col lg:flex-row transition-colors"
+      style={{
+        '--club-primary': clubColor,
+        '--club-secondary': clubSecondary,
+      }}
+    >
+      {/* ==================== FOOTBALL MANAGER DARK TACTICAL LEFT RAIL ==================== */}
+      <aside className="fm-rail hidden lg:flex lg:flex-col lg:w-[228px] lg:fixed lg:inset-y-0 lg:left-0 z-30 text-white">
+        {/* Top Brand Crown */}
+        <div className="px-4 py-3.5 border-b border-white/10 flex items-center justify-between gap-2 bg-black/25">
+          <PitchPathLogo size={32} subtitle={`S${state.season || 1} • ${gameDate.seasonLabel}`} darkSurface />
         </div>
 
-        {/* FUT-Style Player Career Card */}
-        <div className="p-3.5 border-b border-slate-100">
-          <div className="fut-card rounded-2xl p-4 text-white">
-            <div className="relative flex items-start justify-between gap-2">
-              <div className="flex flex-col items-center leading-none">
-                <span className="font-display font-extrabold text-4xl text-emerald-300 tracking-tight">
+        {/* Compact Tactical Player Identity Strip */}
+        <div className="px-3.5 py-3 border-b border-white/10 bg-white/[0.02]">
+          <div className="flex items-center gap-2.5">
+            <PlayerAvatar
+              avatar={player.avatar}
+              seedName={player.name}
+              club={currentClub}
+              size={44}
+              rounded="rounded-lg"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="font-display font-extrabold text-sm text-white truncate">
+                  {player.name}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 mt-0.5 text-[10px]">
+                <span className="font-stat font-extrabold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
                   {ovr}
                 </span>
-                <span className="font-stat text-[11px] font-extrabold text-amber-300 mt-0.5 tracking-widest">
-                  {player.position}
-                </span>
-                <span className="text-base mt-1" title={nation.name}>
-                  {nation.flag}
-                </span>
-              </div>
-
-              <div className="flex flex-col items-end gap-1.5">
-                {currentClub && (
-                  <button
-                    type="button"
-                    onClick={() => openClubProfile(currentClub.id)}
-                    className="rounded-xl hover:scale-105 transition-transform cursor-pointer"
-                    title={`ดูโปรไฟล์สโมสร ${currentClub.name}`}
-                  >
-                    <ClubBadge club={currentClub} size="md" />
-                  </button>
-                )}
-                <div className="flex items-center gap-1">
-                  <span
-                    className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${
-                      getDifficultyConfig(player.difficulty).badgeClass
-                    }`}
-                  >
-                    {getDifficultyConfig(player.difficulty).shortLabel}
-                  </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-emerald-200 border border-white/15">
-                    อายุ {player.age} ปี
-                  </span>
-                </div>
+                <span className="font-stat font-bold text-amber-300">{player.position}</span>
+                <span className="text-slate-400">• {player.age} ปี</span>
+                <span title={nation.name}>{nation.flag}</span>
               </div>
             </div>
+          </div>
 
-            <div className="relative mt-3 pt-2.5 border-t border-white/15">
-              <p className="font-display font-extrabold text-lg text-white leading-tight truncate">
-                {player.name}
-              </p>
-              {currentClub ? (
-                <button
-                  type="button"
-                  onClick={() => openClubProfile(currentClub.id)}
-                  className="text-[11px] text-slate-300 hover:text-emerald-300 hover:underline truncate mt-0.5 text-left w-full transition-colors cursor-pointer"
-                  title="คลิกเพื่อดูโปรไฟล์สโมสร"
-                >
-                  {currentClub.name}
-                </button>
-              ) : (
-                <p className="text-[11px] text-slate-300 truncate mt-0.5">
-                  {SQUAD_ROLE_LABELS[player.squad_role]}
-                </p>
-              )}
-              <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px]">
-                <span className="inline-flex items-center gap-1 font-stat font-bold text-violet-300">
-                  <Users className="w-3 h-3" />
-                  {formatFollowers(player.followers ?? 250)}
-                </span>
-                <span className="inline-flex items-center gap-1 font-bold text-amber-300 truncate">
-                  <Sparkles className="w-3 h-3 shrink-0" />
-                  <span className="truncate">{getReputationTier(player.reputation ?? 12).label}</span>
-                </span>
-              </div>
-            </div>
+          <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[10.5px]">
+            {currentClub ? (
+              <button
+                type="button"
+                onClick={() => openClubProfile(currentClub.id)}
+                className="flex items-center gap-1.5 text-slate-300 hover:text-white truncate cursor-pointer"
+                title={`ดูโปรไฟล์สโมสร ${currentClub.name}`}
+              >
+                <ClubBadge club={currentClub} size="xs" />
+                <span className="truncate font-semibold">{currentClub.name}</span>
+              </button>
+            ) : (
+              <span className="text-slate-400 truncate">{SQUAD_ROLE_LABELS[player.squad_role]}</span>
+            )}
+            <span className="inline-flex items-center gap-1 font-stat font-bold text-violet-300 shrink-0 ml-1">
+              
+              {formatFollowers(player.followers ?? 250)}
+            </span>
           </div>
         </div>
 
-        {/* Game Console Navigation Links with Smooth Sliding Active Pill */}
-        <nav className="flex-1 p-3 overflow-y-auto">
-          <div className="relative">
-            {/* Sliding Active Pill Background + Left Accent Bar */}
-            <div
-              aria-hidden="true"
-              className="nav-sliding-pill pointer-events-none absolute left-0 right-0 top-0 h-11 rounded-xl bg-emerald-500/15 border-l-4 border-emerald-500 shadow-2xs"
-              style={{ transform: `translateY(${activeIdx * 48}px)` }}
-            />
-
-            <div className="relative flex flex-col gap-1">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    className={`w-full h-11 flex items-center gap-3 px-4 rounded-xl text-sm font-bold transition-colors cursor-pointer ${
-                      active
-                        ? 'text-emerald-700'
-                        : 'text-slate-600 hover:bg-slate-100/70 hover:text-slate-900'
-                    }`}
-                  >
-                    <Icon
-                      className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
-                        active ? 'text-emerald-500 scale-110' : ''
-                      }`}
-                    />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </nav>
-
-        {/* Bottom Auto-Save & Reset */}
-        <div className="p-4 border-t border-slate-100 space-y-2.5">
-          {lastSavedAt && (
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>บันทึกอัตโนมัติลงเครื่องแล้ว</span>
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={handleConfirmReset}
-            className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-50 py-2 px-3 rounded-xl border border-slate-200 hover:border-rose-200 transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>เริ่มอาชีพใหม่</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Content Wrapper — Full Fluid Width */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-h-screen pb-24 lg:pb-8">
-        {/* Top Broadcast Utility Bar */}
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-2.5">
-          <div className="w-full flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="lg:hidden">
-                <ClubBadge club={currentClub} size="sm" />
-              </div>
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-800 shrink-0">
-                  <Calendar className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>{gameDate.fullFormatted}</span>
-                </span>
-                <span className="hidden sm:inline text-xs font-bold text-slate-700 truncate">
-                  {currentLeague?.name || 'ลีกเยาวชน'}
-                </span>
-                <span className="hidden md:inline font-stat text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
-                  W{week}/{totalSeasonWeeks || TOTAL_SEASON_WEEKS}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
-                  authUser
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
-                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-400'
-                }`}
-                title={authUser ? `เชื่อมต่อแล้ว: ${authUser.email}` : 'เข้าสู่ระบบ / สมัครสมาชิกเซิร์ฟเวอร์'}
-              >
-                <Cloud className={`w-3.5 h-3.5 ${authUser ? 'text-emerald-600' : 'text-slate-500'}`} />
-                <span className="hidden sm:inline">
-                  {authUser
-                    ? cloudSyncStatus === 'syncing'
-                      ? 'กำลังซิงก์...'
-                      : 'Cloud Online'
-                    : 'เข้าสู่ระบบ'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="lg:hidden inline-flex items-center justify-center p-2 rounded-xl bg-white border border-slate-200 text-slate-600 cursor-pointer"
-                title="สลับโหมดสว่าง / มืด"
-              >
-                {theme === 'dark' ? (
-                  <Sun className="w-4 h-4 text-amber-400" />
-                ) : (
-                  <Moon className="w-4 h-4" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('LIFESTYLE')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 text-xs font-stat font-bold text-slate-800 transition-colors cursor-pointer"
-                title="ชีวิต & การลงทุน"
-              >
-                <Wallet className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{formatCurrency(player.money, currencySymbol)}</span>
-              </button>
-              <div className="lg:hidden">
-                <OvrBadge ovr={ovr} size="sm" />
-              </div>
-            </div>
-          </div>
-        </header>
-
-        {/* Page Body — Edge-to-Edge Full Width with Directional Smooth Page Transition */}
-        <main className="flex-1 px-4 sm:px-6 py-5">
-          <div
-            key={activeTab}
-            className={`w-full stagger-page ${
-              navDirection === 'up' ? 'animate-view-enter-up' : 'animate-view-enter'
-            }`}
-          >
-            {children}
-          </div>
-        </main>
-      </div>
-
-      {/* Mobile Bottom Navigation Bar */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30 px-1.5 py-1.5">
-        <div className="grid grid-cols-8 gap-0.5 max-w-lg mx-auto">
+        {/* Tactical Navigation Rail */}
+        <nav className="flex-1 py-2.5 px-2 overflow-y-auto space-y-0.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -328,19 +185,237 @@ export default function LayoutShell({ children }) {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold transition-colors cursor-pointer ${
-                  active ? 'text-emerald-600 bg-emerald-50/70' : 'text-slate-500'
+                style={
+                  active
+                    ? {
+                        borderLeftColor: clubColor,
+                        background: `linear-gradient(90deg, ${clubColor}33 0%, rgba(255,255,255,0.04) 100%)`,
+                      }
+                    : undefined
+                }
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-r-md text-[13px] font-bold border-l-[3px] transition-all cursor-pointer ${
+                  active
+                    ? 'text-white shadow-xs'
+                    : 'border-transparent text-slate-400 hover:text-white hover:bg-white/[0.05]'
                 }`}
               >
-                <Icon className="w-4 h-4 mb-0.5" />
-                <span className="truncate max-w-full">{item.shortLabel}</span>
+                <GameIcon3D
+                  name={item.icon3d}
+                  size={21}
+                  fallback={Icon}
+                  className={`transition-transform ${active ? 'scale-110' : 'opacity-85 group-hover:opacity-100'}`}
+                />
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
+        </nav>
+
+        {/* Rail Footer: Save Mode + Slot & Reset */}
+        <div className="p-3 border-t border-white/10 bg-black/30 space-y-2">
+          <div className="flex items-center justify-between gap-1 text-[10.5px]">
+            {sessionMode === 'GOOGLE' && authUser ? (
+              <span className="inline-flex items-center gap-1.5 text-emerald-400 font-bold">
+                
+                <span>Cloud Auto-Save</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-amber-400 font-bold">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>Guest (ไม่บันทึก)</span>
+              </span>
+            )}
+            <span
+              className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
+                getDifficultyConfig(player.difficulty).badgeClass
+              }`}
+            >
+              {getDifficultyConfig(player.difficulty).shortLabel}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={goToSaveSelect}
+              className="inline-flex items-center justify-center gap-1 text-[11px] font-bold text-slate-300 hover:text-white bg-white/[0.06] hover:bg-white/12 py-1.5 px-2 rounded-md border border-white/10 transition-colors cursor-pointer"
+              title="กลับหน้าเลือกช่องเซฟ"
+            >
+              
+              <span>ช่องเซฟ</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmReset}
+              className="inline-flex items-center justify-center gap-1 text-[11px] font-bold text-slate-400 hover:text-rose-300 bg-white/[0.04] hover:bg-rose-500/15 py-1.5 px-2 rounded-md border border-white/10 hover:border-rose-400/30 transition-colors cursor-pointer"
+              title="เริ่มอาชีพใหม่"
+            >
+              
+              <span>เริ่มใหม่</span>
+            </button>
+          </div>
         </div>
-      </nav>
-      {/* Global Club Profile Modal */}
+      </aside>
+
+      {/* ==================== MAIN TACTICAL WORKSPACE ==================== */}
+      <div className="flex-1 lg:pl-[228px] flex flex-col min-h-screen pb-20 lg:pb-6">
+        {/* CLUB-COLORED FM TOP COMMAND BAR */}
+        <header
+          className="fm-topbar sticky top-0 z-20 px-4 sm:px-6 py-3.5 text-white"
+          style={{
+            background: `linear-gradient(90deg, ${clubColor} 0%, #101A2C 42%, #09101C 100%)`,
+          }}
+        >
+          <div className="w-full flex items-center justify-between gap-3">
+            {/* Left: Club Identity, League & Calendar */}
+            <div className="flex items-center gap-3.5 min-w-0">
+              {currentClub && (
+                <button
+                  type="button"
+                  onClick={() => openClubProfile(currentClub.id)}
+                  className="shrink-0 hover:scale-105 transition-transform cursor-pointer"
+                  title={currentClub.name}
+                >
+                  <ClubBadge club={currentClub} size="md" />
+                </button>
+              )}
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2.5">
+                  <span className="font-display font-extrabold text-lg sm:text-xl tracking-wide text-white truncate leading-tight">
+                    {currentClub?.name || player.name}
+                  </span>
+                  <span className="hidden sm:inline font-stat text-xs font-extrabold px-2 py-0.5 rounded bg-black/35 border border-white/15 text-amber-300 shrink-0">
+                    W{week}/{totalSeasonWeeks || TOTAL_SEASON_WEEKS}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-xs text-white/85 truncate mt-0.5">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-white">
+                    <GameIcon3D name="calendar" size={18} fallback={Calendar} />
+                    {gameDate.fullFormatted}
+                  </span>
+                  <span className="hidden md:inline text-white/40">•</span>
+                  <span className="hidden md:inline truncate">
+                    {currentLeague?.name || 'ลีกเยาวชน'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Right: Utility Pills + ICONIC FM CONTINUE / MATCHDAY BUTTON */}
+            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveTab('LIFESTYLE')}
+                className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-black/35 hover:bg-black/50 border border-white/15 text-xs sm:text-sm font-stat font-extrabold text-emerald-300 transition-colors cursor-pointer"
+                title="ไลฟ์สไตล์ & การเงิน"
+              >
+                <GameIcon3D name="wallet" size={19} fallback={Wallet} />
+                <span>{formatCurrency(player.money, currencySymbol)}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleSound}
+                className="inline-flex items-center justify-center p-2.5 rounded-lg bg-black/35 hover:bg-black/50 border border-white/15 text-white/85 hover:text-white transition-colors cursor-pointer"
+                title={soundOn ? 'ปิดเสียงเอฟเฟกต์' : 'เปิดเสียงเอฟเฟกต์'}
+              >
+                {soundOn ? <Volume2 className="w-4 h-4 text-emerald-300" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="inline-flex items-center justify-center p-2.5 rounded-lg bg-black/35 hover:bg-black/50 border border-white/15 text-white/85 hover:text-white transition-colors cursor-pointer"
+                title="สลับโหมดสว่าง / มืด"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="w-4 h-4 text-amber-300" />
+                ) : (
+                  <Moon className="w-4 h-4 text-sky-300" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-black/35 hover:bg-black/50 border border-white/15 text-xs font-bold text-white/90 transition-colors cursor-pointer"
+                title={authUser ? `เชื่อมต่อแล้ว: ${authUser.email}` : 'เข้าสู่ระบบ'}
+              >
+                <Cloud className={`w-4 h-4 ${authUser ? 'text-emerald-400' : 'text-amber-300'}`} />
+                <span>
+                  {authUser
+                    ? cloudSyncStatus === 'syncing'
+                      ? 'ซิงก์...'
+                      : 'Cloud'
+                    : 'Guest'}
+                </span>
+              </button>
+
+              {/* ICONIC FM CONTINUE / KICK-OFF COMMAND BUTTON */}
+              <button
+                type="button"
+                onClick={handleContinueCommand}
+                className="fm-continue-btn inline-flex items-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 text-sm font-extrabold uppercase tracking-wider text-white cursor-pointer"
+                style={{
+                  background: hasUpcomingMatch
+                    ? 'linear-gradient(180deg, #F97316 0%, #EA580C 100%)'
+                    : 'linear-gradient(180deg, #10B981 0%, #059669 100%)',
+                }}
+              >
+                {hasUpcomingMatch ? (
+                  <>
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>ลงแข่ง</span>
+                  </>
+                ) : (
+                  <>
+                    <span>ดำเนินการต่อ</span>
+                    <ChevronRight className="w-4 h-4 -mr-1" />
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Page Body — Sharp FM Tactical Workspace */}
+        <main className="fm-workspace flex-1 px-4 sm:px-5 py-4">
+          <div
+            key={activeTab}
+            className={`w-full ${
+              navDirection === 'down' ? 'animate-page-enter-down' : 'animate-page-enter-up'
+            }`}
+          >
+            {children}
+          </div>
+        </main>
+      </div>
+
+      {/* Global Club Profile Inspector Modal */}
       <ClubProfileModal />
+
+      {/* Mobile Dark Tactical Bottom Dock */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#080E19]/95 backdrop-blur-md border-t border-white/15 px-1.5 py-1.5 grid grid-cols-8 gap-0.5 text-white">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              style={active ? { color: clubSecondary } : undefined}
+              className={`flex flex-col items-center justify-center py-1 rounded-md text-[9px] font-bold transition-colors cursor-pointer ${
+                active ? 'bg-white/10' : 'text-slate-400'
+              }`}
+            >
+              <GameIcon3D name={item.icon3d} size={20} fallback={Icon} className="mb-0.5" />
+              <span className="truncate max-w-full">{item.shortLabel}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

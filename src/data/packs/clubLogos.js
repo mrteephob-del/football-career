@@ -180,26 +180,174 @@ const API_SPORTS_TEAM_IDS = {
   'al-nassr': 2939,
   'al-ittihad': 2938,
   'al-ahli saudi': 2929,
+  'al-shabab': 2934,
+  'al-ettifaq': 2931,
+  'al-taawoun': 2944,
+  'al-qadsiah': 2941,
   'vissel kobe': 289,
   'kawasaki frontale': 294,
   'yokohama f. marinos': 296,
   'urawa red diamonds': 287,
   'kashima antlers': 290,
+  'sanfrecce hiroshima': 282,
+  'gamba osaka': 293,
+  'cerezo osaka': 291,
+  'fc tokyo': 292,
+  'nagoya grampus': 288,
+  'shimizu s-pulse': 295,
+  'yokohama fc': 303,
   'ulsan hd': 2767,
   'jeonbuk hyundai': 2762,
   'fc seoul': 2766,
+  'pohang steelers': 2764,
+  'incheon united': 2761,
+  'daegu fc': 2759,
+  'suwon samsung': 2765,
   'al ahly': 1577,
   'zamalek': 1040,
+  'pyramids': 1578,
   'wydad': 968,
   'raja': 976,
+  'as far': 963,
+  'rs berkane': 974,
   'club america': 2287,
   'monterrey': 2282,
   'tigres uanl': 2279,
   'cruz azul': 2295,
+  'guadalajara': 2278,
+  'chivas': 2278,
+  'pumas unam': 2286,
+  'toluca': 2281,
+  'pachuca': 2292,
+  'club leon': 2289,
+  'atlas': 2283,
+  'new york city': 1604,
+  'new york red bulls': 1602,
+  'philadelphia union': 1599,
+  'fc cincinnati': 2242,
+  'orlando city': 1598,
+  'houston dynamo': 1600,
+  'sporting kansas': 1611,
+  'portland timbers': 1617,
+  'toronto fc': 1601,
+  'vancouver whitecaps': 1603,
+  'auckland city': 1031,
+  'wellington phoenix': 943,
+  'บุรีรัมย์': 3510,
+  'บางกอก เมโทร': 3508,
+  'บีจี ปทุม': 3509,
+  'ปทุมธานี กลาส': 3509,
+  'ชลบุรี': 3512,
+  'ธนบุรี เรดไลออนส์': 3516,
+  'คลองเตย ฮาร์เบอร์': 3518,
+  'ราชบุรี': 3520,
+  'ล้านนา ไทเกอร์ส': 3513,
 };
 
 /**
- * Resolves a real API-Football CDN logo_url for a club if it matches our verified team catalog.
+ * Verified API-Football League IDs -> Official League & Competition Logos.
+ */
+const API_SPORTS_LEAGUE_IDS = {
+  // Europe (UEFA)
+  ENG_SENIOR_1: 39,
+  ENG_YOUTH_1: 39,
+  ENG_SENIOR_2: 40,
+  ENG_SENIOR_3: 41,
+  ESP_SENIOR_1: 140,
+  ESP_YOUTH_1: 140,
+  ESP_SENIOR_2: 141,
+  GER_SENIOR_1: 78,
+  GER_YOUTH_1: 78,
+  GER_SENIOR_2: 79,
+  ITA_SENIOR_1: 135,
+  ITA_YOUTH_1: 135,
+  ITA_SENIOR_2: 136,
+  FRA_SENIOR_1: 61,
+  FRA_YOUTH_1: 61,
+  FRA_SENIOR_2: 62,
+
+  // Asia (AFC)
+  THA_SENIOR_1: 296,
+  THA_YOUTH_1: 296,
+  THA_SENIOR_2: 297,
+  THA_SENIOR_3: 297,
+  JPN_SENIOR_1: 98,
+  JPN_YOUTH_1: 98,
+  JPN_SENIOR_2: 99,
+  KOR_SENIOR_1: 292,
+  KOR_YOUTH_1: 292,
+  KOR_SENIOR_2: 293,
+  SAU_SENIOR_1: 307,
+  SAU_YOUTH_1: 307,
+  SAU_SENIOR_2: 308,
+
+  // South America (CONMEBOL)
+  BRA_SENIOR_1: 71,
+  BRA_YOUTH_1: 71,
+  BRA_SENIOR_2: 72,
+  ARG_SENIOR_1: 128,
+  ARG_YOUTH_1: 128,
+  ARG_SENIOR_2: 129,
+
+  // North America (CONCACAF)
+  MEX_SENIOR_1: 262,
+  MEX_YOUTH_1: 262,
+  MEX_SENIOR_2: 263,
+  USA_SENIOR_1: 253,
+  USA_YOUTH_1: 253,
+  USA_SENIOR_2: 255,
+
+  // Africa (CAF)
+  EGY_SENIOR_1: 233,
+  EGY_YOUTH_1: 233,
+  EGY_SENIOR_2: 233,
+  MAR_SENIOR_1: 200,
+  MAR_YOUTH_1: 200,
+  MAR_SENIOR_2: 201,
+
+  // Oceania (OFC)
+  NZL_SENIOR_1: 363,
+  NZL_YOUTH_1: 363,
+  NZL_SENIOR_2: 363,
+};
+
+const CONTINENTAL_CUP_LEAGUE_IDS = {
+  UEFA: 2, // UEFA Champions League
+  AFC: 17, // AFC Champions League Elite
+  CONMEBOL: 13, // Copa Libertadores
+  CONCACAF: 16, // CONCACAF Champions Cup
+  CAF: 12, // CAF Champions League
+  OFC: 27, // OFC Champions League
+};
+
+const NATIONAL_TEAM_IDS = {
+  THA: 1564,
+  ENG: 10,
+  ESP: 9,
+  GER: 25,
+  ITA: 768,
+  FRA: 2,
+  BRA: 6,
+  ARG: 26,
+  POR: 27,
+  JPN: 12,
+  KOR: 17,
+  NED: 1118,
+  BEL: 1,
+  CRO: 3,
+  USA: 2384,
+  URU: 7,
+  MEX: 16,
+  SAU: 23,
+  EGY: 32,
+  MAR: 31,
+  NZL: 4673,
+};
+
+export const FIFA_WORLD_CUP_LOGO_URL = 'https://media.api-sports.io/football/leagues/1.png';
+
+/**
+ * Resolves a real CDN logo_url for a club if it matches our verified team catalog.
  */
 export function resolveClubLogoUrl(clubName) {
   if (!clubName) return null;
@@ -210,4 +358,29 @@ export function resolveClubLogoUrl(clubName) {
     }
   }
   return null;
+}
+
+/**
+ * Resolves an official transparent PNG logo for any of our 50 world leagues.
+ */
+export function resolveLeagueLogoUrl(leagueId) {
+  if (!leagueId) return null;
+  const id = API_SPORTS_LEAGUE_IDS[leagueId];
+  return id ? `https://media.api-sports.io/football/leagues/${id}.png` : null;
+}
+
+/**
+ * Resolves an official Continental Club Competition logo (UCL, ACL, Libertadores, etc.).
+ */
+export function resolveContinentalCupLogoUrl(confederationId) {
+  const id = CONTINENTAL_CUP_LEAGUE_IDS[confederationId];
+  return id ? `https://media.api-sports.io/football/leagues/${id}.png` : null;
+}
+
+/**
+ * Resolves an official National Football Association crest for any playable nation.
+ */
+export function resolveNationalTeamLogoUrl(countryId) {
+  const id = NATIONAL_TEAM_IDS[countryId];
+  return id ? `https://media.api-sports.io/football/teams/${id}.png` : null;
 }

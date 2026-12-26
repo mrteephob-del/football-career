@@ -7,8 +7,138 @@ import { ATTRIBUTE_META } from '../data/mockDatabase.js';
 import { clamp } from './playerEngine.js';
 import { getLifestyleBonuses } from './lifestyleEngine.js';
 import { getDifficultyConfig } from './difficultyEngine.js';
+import {
+  PARENT_TO_SUBS,
+  SUB_ATTRIBUTE_META,
+  ensureDetailedAttributes,
+  ensureDetailedStatProgress,
+  syncCoreFromDetailed,
+} from './detailedAttributes.js';
 
 export const BASE_TRAINING_GAIN = 0.25;
+
+/**
+ * 8 Authentic Football Training Drills (FM / EA FC Style)
+ * Every single one of the 24 detailed sub-attributes is covered cleanly (8 × 3 = 24).
+ */
+export const TRAINING_DRILLS = [
+  {
+    id: 'FINISHING',
+    name: 'ซ้อมจบสกอร์',
+    enName: 'Finishing Drill',
+    category: 'ATTACK',
+    categoryLabel: 'เกมรุก',
+    accent: 'rose',
+    recommendedPositions: ['ST', 'LW', 'RW', 'CAM'],
+    targets: [
+      { key: 'finishing', weight: 0.48 },
+      { key: 'longShots', weight: 0.28 },
+      { key: 'composure_sub', weight: 0.24 },
+    ],
+  },
+  {
+    id: 'SPRINT',
+    name: 'สปีด & ระเบิดพลัง',
+    enName: 'Sprint & Agility',
+    category: 'PHYSICAL',
+    categoryLabel: 'ความเร็ว',
+    accent: 'amber',
+    recommendedPositions: ['ST', 'LW', 'RW', 'LB', 'RB'],
+    targets: [
+      { key: 'acceleration', weight: 0.38 },
+      { key: 'sprintSpeed', weight: 0.34 },
+      { key: 'agility', weight: 0.28 },
+    ],
+  },
+  {
+    id: 'RONDO',
+    name: 'ลิงชิงบอล & เพลย์เมกเกอร์',
+    enName: 'Rondo & Vision',
+    category: 'PLAYMAKING',
+    categoryLabel: 'สร้างสรรค์',
+    accent: 'emerald',
+    recommendedPositions: ['CM', 'CAM', 'CDM', 'LW', 'RW'],
+    targets: [
+      { key: 'shortPassing', weight: 0.38 },
+      { key: 'vision', weight: 0.34 },
+      { key: 'decisions', weight: 0.28 },
+    ],
+  },
+  {
+    id: 'DRIBBLING',
+    name: 'ดวล 1v1 & คุมบอล',
+    enName: '1v1 Dribbling',
+    category: 'TECHNICAL',
+    categoryLabel: 'เทคนิค 1v1',
+    accent: 'teal',
+    recommendedPositions: ['LW', 'RW', 'CAM', 'ST'],
+    targets: [
+      { key: 'ballControl', weight: 0.38 },
+      { key: 'firstTouch', weight: 0.34 },
+      { key: 'skillMoves', weight: 0.28 },
+    ],
+  },
+  {
+    id: 'CROSSING',
+    name: 'เปิดบอล & ลูกนิ่ง',
+    enName: 'Wing & Set Pieces',
+    category: 'DELIVERY',
+    categoryLabel: 'เปิดบอล/ลูกนิ่ง',
+    accent: 'sky',
+    recommendedPositions: ['LW', 'RW', 'LB', 'RB', 'CM', 'CAM'],
+    targets: [
+      { key: 'crossing', weight: 0.38 },
+      { key: 'longPassing', weight: 0.34 },
+      { key: 'setPieces', weight: 0.28 },
+    ],
+  },
+  {
+    id: 'DEFENDING',
+    name: 'เกมรับ & อ่านเกม',
+    enName: 'Defensive Shape',
+    category: 'DEFENSE',
+    categoryLabel: 'เกมรับ',
+    accent: 'indigo',
+    recommendedPositions: ['CB', 'CDM', 'LB', 'RB', 'GK'],
+    targets: [
+      { key: 'tackling', weight: 0.36 },
+      { key: 'interceptions', weight: 0.34 },
+      { key: 'marking', weight: 0.30 },
+    ],
+  },
+  {
+    id: 'GYM',
+    name: 'เวท & ความอึด',
+    enName: 'Gym & Conditioning',
+    category: 'PHYSICAL',
+    categoryLabel: 'ร่างกาย',
+    accent: 'orange',
+    recommendedPositions: ['CB', 'CDM', 'CM', 'ST', 'GK'],
+    targets: [
+      { key: 'stamina', weight: 0.38 },
+      { key: 'strength', weight: 0.34 },
+      { key: 'jumping', weight: 0.28 },
+    ],
+  },
+  {
+    id: 'MENTAL',
+    name: 'แทคติค & จิตใจนักสู้',
+    enName: 'Tactical & Leadership',
+    category: 'MENTAL',
+    categoryLabel: 'จิตใจ',
+    accent: 'violet',
+    recommendedPositions: ['CM', 'CB', 'CDM', 'GK', 'CAM'],
+    targets: [
+      { key: 'workRate', weight: 0.36 },
+      { key: 'determination_sub', weight: 0.34 },
+      { key: 'leadership', weight: 0.30 },
+    ],
+  },
+];
+
+export function getTrainingDrillById(drillId) {
+  return TRAINING_DRILLS.find((d) => d.id === drillId) || TRAINING_DRILLS[0];
+}
 
 export const STAT_CATEGORIES = {
   pace: 'PHYSICAL',
@@ -82,6 +212,9 @@ export const INJURY_SEVERITIES = {
 };
 
 function getStatVal(player, statKey) {
+  if (player?.detailed_attributes && typeof player.detailed_attributes[statKey] === 'number') {
+    return player.detailed_attributes[statKey];
+  }
   if (player?.attributes && typeof player.attributes[statKey] === 'number') {
     return player.attributes[statKey];
   }
@@ -107,6 +240,9 @@ export function getStatCategory(statKey) {
   const upper = String(statKey || '').toUpperCase();
   if (upper === 'PHYSICAL' || upper === 'TECHNICAL' || upper === 'MENTAL') {
     return upper;
+  }
+  if (SUB_ATTRIBUTE_META[statKey]?.group) {
+    return SUB_ATTRIBUTE_META[statKey].group;
   }
   return STAT_CATEGORIES[statKey] || 'TECHNICAL';
 }
@@ -347,7 +483,10 @@ export function calculateTrainingPreview(player, club, focusStat, intensity = 'N
   const diffCfg = getDifficultyConfig(player?.difficulty);
 
   const currentStatVal = getStatVal(player, focusStat);
-  const statProgress = ensureStatProgress(player);
+  const isDetailedKey = Boolean(SUB_ATTRIBUTE_META[focusStat]);
+  const statProgress = isDetailedKey
+    ? ensureDetailedStatProgress(player)
+    : ensureStatProgress(player);
   const currentProgress = statProgress[focusStat] ?? 0;
 
   const statGain =
@@ -366,7 +505,10 @@ export function calculateTrainingPreview(player, club, focusStat, intensity = 'N
 
   const projectedProgress = round2(currentProgress + statGain);
   const projectedLevelUps = currentStatVal >= 99 ? 0 : Math.floor(projectedProgress);
-  const projectedFatigue = clamp(player.fatigue + intensityCfg.fatigueDelta, 0, 100);
+  const staminaVal = getStatVal(player, 'stamina');
+  const staminaRelief = staminaVal >= 78 ? -2 : staminaVal >= 65 ? -1 : 0;
+  const effectiveFatigueDelta = Math.max(1, intensityCfg.fatigueDelta + staminaRelief);
+  const projectedFatigue = clamp(player.fatigue + effectiveFatigueDelta, 0, 100);
   const projectedFitness = clamp(player.fitness + intensityCfg.fitnessDelta, 15, 100);
 
   const injuryRisk = calculateInjuryChance(
@@ -389,7 +531,96 @@ export function calculateTrainingPreview(player, club, focusStat, intensity = 'N
     currentProgress: round2(currentProgress),
     projectedProgress: round2(projectedProgress % 1),
     projectedLevelUps,
-    fatigueDelta: intensityCfg.fatigueDelta,
+    fatigueDelta: effectiveFatigueDelta,
+    fitnessDelta: intensityCfg.fitnessDelta,
+    projectedFatigue,
+    projectedFitness,
+    injuryRiskPct: injuryRisk.totalRisk,
+  };
+}
+
+/**
+ * Computes exact multi-attribute XP preview for a 3-stat Football Training Drill.
+ * Total XP pool is 1.25× of single-stat training, split across the 3 drill attributes by weight.
+ */
+export function calculateDrillPreview(player, club, drillId, intensity = 'NORMAL') {
+  const drill = getTrainingDrillById(drillId);
+  const intensityCfg = TRAINING_INTENSITIES[intensity] || TRAINING_INTENSITIES.NORMAL;
+  const facilityBonus = 0.8 + ((club?.youth_rating ?? 70) / 100) * 0.6;
+  const determination = getStatVal(player, 'determination');
+  const determinationBonus = 0.85 + (determination / 100) * 0.3;
+  const moraleBonus = player.morale >= 70 ? 1.1 : player.morale < 40 ? 0.8 : 1.0;
+  const lsBonuses = getLifestyleBonuses(player);
+  const lifestyleBonus = round2(1 + (lsBonuses.trainingXpBonus || 0));
+  const diffCfg = getDifficultyConfig(player?.difficulty);
+  const detailedAttrs = ensureDetailedAttributes(player);
+  const detailedProg = ensureDetailedStatProgress(player);
+
+  const DRILL_POOL_MULT = 1.25;
+  const statBreakdown = drill.targets.map(({ key, weight }) => {
+    const meta = SUB_ATTRIBUTE_META[key];
+    const statCategory = getStatCategory(key);
+    const ageMultiplier = getAgeMultiplier(player.age, statCategory);
+    const currentStatVal = detailedAttrs[key] ?? 50;
+    const currentProgress = detailedProg[key] ?? 0;
+
+    const statGain =
+      currentStatVal >= 99
+        ? 0
+        : round2(
+            BASE_TRAINING_GAIN *
+              DRILL_POOL_MULT *
+              weight *
+              ageMultiplier *
+              facilityBonus *
+              determinationBonus *
+              moraleBonus *
+              lifestyleBonus *
+              diffCfg.trainingXpMult *
+              intensityCfg.multiplier
+          );
+
+    const projectedRaw = round2(currentProgress + statGain);
+    const projectedLevelUps = currentStatVal >= 99 ? 0 : Math.floor(projectedRaw);
+
+    return {
+      key,
+      thai: meta?.thai || key,
+      label: meta?.label || key,
+      group: meta?.group || statCategory,
+      weight,
+      ageMultiplier,
+      currentStatVal,
+      currentProgress: round2(currentProgress),
+      statGain,
+      projectedProgress: round2(projectedRaw % 1),
+      projectedLevelUps,
+    };
+  });
+
+  const staminaVal = getStatVal(player, 'stamina');
+  const staminaRelief = staminaVal >= 78 ? -2 : staminaVal >= 65 ? -1 : 0;
+  const effectiveFatigueDelta = Math.max(1, intensityCfg.fatigueDelta + staminaRelief);
+  const projectedFatigue = clamp(player.fatigue + effectiveFatigueDelta, 0, 100);
+  const projectedFitness = clamp(player.fitness + intensityCfg.fitnessDelta, 15, 100);
+
+  const injuryRisk = calculateInjuryChance(
+    { ...player, fatigue: projectedFatigue },
+    intensityCfg.id
+  );
+
+  return {
+    drill,
+    intensity: intensityCfg.id,
+    intensityLabel: intensityCfg.label,
+    facilityBonus: round2(facilityBonus),
+    determinationBonus: round2(determinationBonus),
+    moraleBonus,
+    intensityMultiplier: intensityCfg.multiplier,
+    statBreakdown,
+    totalXpGain: round2(statBreakdown.reduce((s, item) => s + item.statGain, 0)),
+    totalProjectedLevelUps: statBreakdown.reduce((s, item) => s + item.projectedLevelUps, 0),
+    fatigueDelta: effectiveFatigueDelta,
     fitnessDelta: intensityCfg.fitnessDelta,
     projectedFatigue,
     projectedFitness,
@@ -434,8 +665,9 @@ export function processWeeklyActivity(
   player,
   club,
   activityType,
-  focusStat = 'shooting',
-  intensity = 'NORMAL'
+  focusStat = 'finishing',
+  intensity = 'NORMAL',
+  drillId = null
 ) {
   const check = canPerformWeeklyActivity(player, activityType);
   if (!check.allowed) {
@@ -454,25 +686,123 @@ export function processWeeklyActivity(
 
   // ==================== A. TRAIN ====================
   if (activityType === 'TRAIN') {
-    const preview = calculateTrainingPreview(player, club, focusStat, intensity);
     const intensityCfg = TRAINING_INTENSITIES[intensity] || TRAINING_INTENSITIES.NORMAL;
-    const nextAttrs = { ...(player.attributes || {}) };
+    const nextDetailed = ensureDetailedAttributes(player);
+    const nextDetailedProgress = ensureDetailedStatProgress(player);
     const nextProgress = { ...statProgress };
 
-    let levelUps = 0;
-    if (nextAttrs[focusStat] < 99) {
-      let accumulated = round2((nextProgress[focusStat] ?? 0) + preview.statGain);
-      while (accumulated >= 1.0 && nextAttrs[focusStat] < 99) {
-        nextAttrs[focusStat] += 1;
-        accumulated = round2(accumulated - 1.0);
-        levelUps += 1;
+    // A1. Multi-Attribute Drill Mode (8 Football Drills)
+    if (drillId) {
+      const drillPreview = calculateDrillPreview(player, club, drillId, intensity);
+      let totalLevelUps = 0;
+      const statGains = {};
+      const levelUpNotes = [];
+
+      for (const item of drillPreview.statBreakdown) {
+        if (nextDetailed[item.key] < 99 && item.statGain > 0) {
+          let accumulated = round2((nextDetailedProgress[item.key] ?? 0) + item.statGain);
+          let gained = 0;
+          while (accumulated >= 1.0 && nextDetailed[item.key] < 99) {
+            nextDetailed[item.key] += 1;
+            accumulated = round2(accumulated - 1.0);
+            gained += 1;
+            totalLevelUps += 1;
+          }
+          nextDetailedProgress[item.key] = nextDetailed[item.key] >= 99 ? 0 : accumulated;
+          if (gained > 0) {
+            statGains[item.key] = gained;
+            levelUpNotes.push(`${item.thai} +${gained} (${nextDetailed[item.key]})`);
+          }
+        }
       }
-      nextProgress[focusStat] = nextAttrs[focusStat] >= 99 ? 0 : accumulated;
+
+      const nextAttrs = syncCoreFromDetailed(nextDetailed);
+
+      let nextPlayer = {
+        ...player,
+        attributes: nextAttrs,
+        detailed_attributes: nextDetailed,
+        detailed_stat_progress: nextDetailedProgress,
+        stat_progress: nextProgress,
+        fatigue: drillPreview.projectedFatigue,
+        fitness: drillPreview.projectedFitness,
+        coach_trust: clamp(player.coach_trust + intensityCfg.trustDelta, 0, 100),
+        morale: clamp(player.morale + (totalLevelUps > 0 ? 3 : 1), 0, 100),
+      };
+
+      const injuryResult = checkInjury(nextPlayer, intensityCfg.id);
+      if (injuryResult.injured) {
+        nextPlayer = applyInjuryToPlayer(nextPlayer, injuryResult);
+      }
+
+      const xpList = drillPreview.statBreakdown
+        .map((it) => `${it.thai} +${it.statGain.toFixed(2)}`)
+        .join(', ');
+      let logMessage = `ซ้อมโปรแกรม "${drillPreview.drill.name}" (${intensityCfg.shortLabel}) — ${xpList}`;
+      if (levelUpNotes.length > 0) {
+        logMessage += ` 🎉 อัปพลัง: ${levelUpNotes.join(', ')}`;
+      }
+      if (injuryResult.injured) {
+        logMessage += ` 🚑 บาดเจ็บ${injuryResult.severityLabel}: ${injuryResult.injuryName} พัก ${injuryResult.weeks} สัปดาห์!`;
+        if (injuryResult.permanentDrops) {
+          logMessage += ' (Pace -2, Physical -2 ถาวร)';
+        }
+      }
+
+      return {
+        success: true,
+        activityType: 'TRAIN',
+        drillId,
+        focusStat: drillPreview.drill.targets[0]?.key || focusStat,
+        intensity: intensityCfg.id,
+        updatedPlayer: nextPlayer,
+        statGain: drillPreview.totalXpGain,
+        levelUps: totalLevelUps,
+        statGains,
+        injuryOccurred: injuryResult.injured,
+        injuryWeeks: injuryResult.weeks,
+        injuryResult,
+        logMessage,
+      };
     }
+
+    // A2. Individual 1-Attribute Focus Mode (24 Attributes)
+    const preview = calculateTrainingPreview(player, club, focusStat, intensity);
+
+    let levelUps = 0;
+    if (SUB_ATTRIBUTE_META[focusStat]) {
+      // Native 24-attribute training
+      if (nextDetailed[focusStat] < 99) {
+        let accumulated = round2((nextDetailedProgress[focusStat] ?? 0) + preview.statGain);
+        while (accumulated >= 1.0 && nextDetailed[focusStat] < 99) {
+          nextDetailed[focusStat] += 1;
+          accumulated = round2(accumulated - 1.0);
+          levelUps += 1;
+        }
+        nextDetailedProgress[focusStat] = nextDetailed[focusStat] >= 99 ? 0 : accumulated;
+      }
+    } else if (PARENT_TO_SUBS[focusStat]) {
+      // Legacy 8-parent training fallback: boost all 3 child sub-attributes evenly
+      for (const subKey of PARENT_TO_SUBS[focusStat]) {
+        if (nextDetailed[subKey] < 99) {
+          let accumulated = round2((nextDetailedProgress[subKey] ?? 0) + preview.statGain);
+          while (accumulated >= 1.0 && nextDetailed[subKey] < 99) {
+            nextDetailed[subKey] += 1;
+            accumulated = round2(accumulated - 1.0);
+            levelUps += 1;
+          }
+          nextDetailedProgress[subKey] = nextDetailed[subKey] >= 99 ? 0 : accumulated;
+        }
+      }
+    }
+
+    const nextAttrs = syncCoreFromDetailed(nextDetailed);
 
     let nextPlayer = {
       ...player,
       attributes: nextAttrs,
+      detailed_attributes: nextDetailed,
+      detailed_stat_progress: nextDetailedProgress,
       stat_progress: nextProgress,
       fatigue: preview.projectedFatigue,
       fitness: preview.projectedFitness,
@@ -485,10 +815,11 @@ export function processWeeklyActivity(
       nextPlayer = applyInjuryToPlayer(nextPlayer, injuryResult);
     }
 
-    const statLabel = ATTRIBUTE_META[focusStat]?.label || focusStat;
+    const statLabel = SUB_ATTRIBUTE_META[focusStat]?.thai || ATTRIBUTE_META[focusStat]?.label || focusStat;
+    const newVal = SUB_ATTRIBUTE_META[focusStat] ? nextDetailed[focusStat] : nextAttrs[focusStat];
     let logMessage = `ซ้อม ${statLabel} (${intensityCfg.shortLabel}) — XP +${preview.statGain.toFixed(2)}`;
     if (levelUps > 0) {
-      logMessage += ` 🎉 ${statLabel} เพิ่มขึ้น +${levelUps} (เป็น ${nextAttrs[focusStat]})`;
+      logMessage += ` 🎉 ${statLabel} เพิ่มขึ้น +${levelUps} (เป็น ${newVal})`;
     }
     if (injuryResult.injured) {
       logMessage += ` 🚑 บาดเจ็บ${injuryResult.severityLabel}: ${injuryResult.injuryName} พัก ${injuryResult.weeks} สัปดาห์!`;

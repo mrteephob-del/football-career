@@ -217,7 +217,7 @@ export default function ClubTrials() {
               </div>
               <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                 <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                  <Calendar className="w-3 h-3" />
+                  
                   {gameDate.formatted} (ฤดูกาล {gameDate.seasonLabel})
                 </span>
                 <span>• อายุ {player.age} ปี</span>
@@ -246,7 +246,7 @@ export default function ClubTrials() {
                 onClick={resetCareer}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                
                 <span>สร้างตัวละครใหม่</span>
               </button>
             )}
@@ -260,7 +260,7 @@ export default function ClubTrials() {
             <div className="mb-6 rounded-3xl bg-slate-900 text-white p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300 mb-1.5">
-                  <Globe className="w-3.5 h-3.5" />
+                  
                   ภูมิภาคที่ระบบสุ่มให้คุณ (Random Trial Region)
                 </span>
                 <h2 className="text-xl sm:text-2xl font-extrabold">
@@ -527,7 +527,7 @@ export default function ClubTrials() {
             {stage === 'TECHNICAL' && (
               <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-2xs">
                 <div className="flex items-center gap-2 text-emerald-700 text-xs font-bold uppercase tracking-wider mb-1">
-                  <Crosshair className="w-4 h-4" />
+                  
                   <span>ด่านที่ 2 / 3 — Technical Drill (น้ำหนัก 35%)</span>
                 </div>
                 <h3 className="text-xl font-extrabold text-slate-900">
@@ -583,7 +583,7 @@ export default function ClubTrials() {
               <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-2xs">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <span className="inline-flex items-center gap-1.5 text-emerald-700 text-xs font-bold uppercase tracking-wider">
-                    <Flame className="w-4 h-4" />
+                    
                     ด่านที่ 3 / 3 — Trial Match (น้ำหนัก 40% • Key Moment {momentIdx + 1}/2)
                   </span>
                   <div className="flex items-center gap-2">
@@ -598,7 +598,7 @@ export default function ClubTrials() {
 
                 {hasFatiguePenalty && (
                   <div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2 flex items-center gap-2 text-xs text-amber-800">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    
                     <span>
                       ความล้าสะสมอยู่ที่ <strong className="font-stat">{player.fatigue}/100</strong> — โอกาสสำเร็จลดลง{' '}
                       <strong className="font-stat">-{fatiguePenaltyVal}%</strong> (Fatigue Penalty)
@@ -660,12 +660,12 @@ export default function ClubTrials() {
                       <div className="flex items-center gap-2 font-bold text-sm">
                         {lastMomentOutcome.success ? (
                           <>
-                            <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                            
                             <span className="text-emerald-800">ทำได้ยอดเยี่ยม! (+22 คะแนน)</span>
                           </>
                         ) : (
                           <>
-                            <XCircle className="w-5 h-5 text-rose-600" />
+                            
                             <span className="text-rose-800">พลาดจังหวะสำคัญ (-10 คะแนน)</span>
                           </>
                         )}
@@ -702,13 +702,7 @@ export default function ClubTrials() {
                             : 'bg-rose-100 text-rose-600'
                       }`}
                     >
-                      {finalEvaluation.status === 'PASSED' ? (
-                        <Trophy className="w-7 h-7" />
-                      ) : finalEvaluation.status === 'WAITLIST' ? (
-                        <Clock className="w-7 h-7" />
-                      ) : (
-                        <ShieldAlert className="w-7 h-7" />
-                      )}
+                      {finalEvaluation.status === 'PASSED' ? null : finalEvaluation.status === 'WAITLIST' ? null : null}
                     </div>
                     <div>
                       <span
@@ -786,7 +780,7 @@ export default function ClubTrials() {
                 {finalEvaluation.status === 'PASSED' && (
                   <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <Award className="w-6 h-6 text-emerald-700 shrink-0" />
+                      
                       <div>
                         <p className="text-xs font-bold text-emerald-800">ข้อเสนอสัญญาเยาวชน (Youth Contract)</p>
                         <p className="text-xs text-emerald-700 mt-0.5">
@@ -820,7 +814,7 @@ export default function ClubTrials() {
                         onClick={handleWaitlistRetrial}
                         className="inline-flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
+                        
                         <span>ทดสอบรอบเสริมอีกครั้ง</span>
                       </button>
                       <button

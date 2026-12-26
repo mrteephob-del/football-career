@@ -10,6 +10,9 @@ dist-ssr/
 .env.local
 .env.*.local
 
+# Raw 3D asset packs (keep out of git)
+raw-trophies/
+
 # Logs & OS files
 *.log
 .DS_Store

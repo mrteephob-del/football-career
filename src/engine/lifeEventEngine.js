@@ -7,6 +7,14 @@
 import { ATTRIBUTE_META } from '../data/mockDatabase.js';
 import { clamp } from './playerEngine.js';
 import { ensureStatProgress } from './trainingEngine.js';
+import { EXPANDED_WEEKLY_DILEMMAS } from './lifeEventsExpansion.js';
+import {
+  PARENT_TO_SUBS,
+  SUB_ATTRIBUTE_META,
+  ensureDetailedAttributes,
+  ensureDetailedStatProgress,
+  syncCoreFromDetailed,
+} from './detailedAttributes.js';
 
 export const DILEMMA_CATEGORIES = {
   FAMILY: {
@@ -39,6 +47,31 @@ export const DILEMMA_CATEGORIES = {
     label: 'ช่วงพักฟื้น & กายภาพ',
     badgeColor: 'rose',
   },
+  REGIONAL: {
+    id: 'REGIONAL',
+    label: 'วัฒนธรรม & ชีวิตต่างแดน',
+    badgeColor: 'emerald',
+  },
+  LOCKER_ROOM: {
+    id: 'LOCKER_ROOM',
+    label: 'ดราม่าห้องแต่งตัว',
+    badgeColor: 'rose',
+  },
+  RIVALRY: {
+    id: 'RIVALRY',
+    label: 'ศึกแย่งตำแหน่ง & คู่แข่ง',
+    badgeColor: 'amber',
+  },
+  ROMANCE: {
+    id: 'ROMANCE',
+    label: 'ความรัก & ชีวิตส่วนตัว',
+    badgeColor: 'violet',
+  },
+  TRANSFER_DRAMA: {
+    id: 'TRANSFER_DRAMA',
+    label: 'กระแสตลาด & อนาคต',
+    badgeColor: 'sky',
+  },
 };
 
 function round2(val) {
@@ -64,12 +97,12 @@ export function calculateRiskSuccessRate(player, statKey = 'composure') {
 
 /**
  * Weekly trigger chance for a life dilemma:
- * Base 25% + 10% if fatigue > 75 + 10% if morale < 45
+ * Base 36% + 10% if fatigue > 75 + 10% if morale < 45
  */
 export function calculateDilemmaChance(player) {
   const fatigue = typeof player?.fatigue === 'number' ? player.fatigue : 0;
   const morale = typeof player?.morale === 'number' ? player.morale : 70;
-  return 0.25 + (fatigue > 75 ? 0.1 : 0) + (morale < 45 ? 0.1 : 0);
+  return 0.36 + (fatigue > 75 ? 0.1 : 0) + (morale < 45 ? 0.1 : 0);
 }
 
 /**
@@ -736,6 +769,10 @@ function pickWeightedRandom(items) {
  * - Skips normal dilemmas while injured; only triggers rehab-specific dilemmas if injured.
  * Returns a JSON-serializable dilemma object or null.
  */
+export function getAllWeeklyDilemmas() {
+  return [...WEEKLY_DILEMMAS, ...EXPANDED_WEEKLY_DILEMMAS];
+}
+
 export function rollWeeklyDilemma(player, club, week, season = 1) {
   if (!player) return null;
 
@@ -750,7 +787,8 @@ export function rollWeeklyDilemma(player, club, week, season = 1) {
   }
 
   const isInjured = (player.injury_weeks || 0) > 0;
-  let eligible = WEEKLY_DILEMMAS.filter((d) => {
+  const allDilemmas = [...WEEKLY_DILEMMAS, ...EXPANDED_WEEKLY_DILEMMAS];
+  let eligible = allDilemmas.filter((d) => {
     if (isInjured && !d.rehabOnly) return false;
     if (!isInjured && d.rehabOnly) return false;
     return typeof d.condition === 'function' ? d.condition(player, club, week, season) : true;
@@ -943,33 +981,45 @@ export function resolveDilemmaChoice(player, dilemma, choiceId) {
     }
   }
 
-  // Apply decimal Stat XP gains & automatic level-up rollover
+  // Apply decimal Stat XP gains & automatic level-up rollover (synced with 24 detailed attributes!)
+  const nextDetailed = ensureDetailedAttributes(player);
+  const nextDetailedProgress = ensureDetailedStatProgress(player);
   if (appliedEffects.stat_xp && typeof appliedEffects.stat_xp === 'object') {
     for (const [statKey, xpGain] of Object.entries(appliedEffects.stat_xp)) {
       if (typeof xpGain !== 'number' || xpGain <= 0) continue;
-      if (typeof nextAttrs[statKey] !== 'number' || nextAttrs[statKey] >= 99) continue;
 
-      let accumulated = round2((nextProgress[statKey] ?? 0) + xpGain);
-      let levelUps = 0;
-      while (accumulated >= 1.0 && nextAttrs[statKey] < 99) {
-        nextAttrs[statKey] += 1;
-        accumulated = round2(accumulated - 1.0);
-        levelUps += 1;
+      const targetSubKeys = SUB_ATTRIBUTE_META[statKey]
+        ? [statKey]
+        : PARENT_TO_SUBS[statKey] || [];
+      if (targetSubKeys.length === 0) continue;
+
+      let totalLevelUps = 0;
+      for (const subKey of targetSubKeys) {
+        if (nextDetailed[subKey] >= 99) continue;
+        let accumulated = round2((nextDetailedProgress[subKey] ?? 0) + xpGain);
+        while (accumulated >= 1.0 && nextDetailed[subKey] < 99) {
+          nextDetailed[subKey] += 1;
+          accumulated = round2(accumulated - 1.0);
+          totalLevelUps += 1;
+        }
+        nextDetailedProgress[subKey] = nextDetailed[subKey] >= 99 ? 0 : accumulated;
       }
-      nextProgress[statKey] = nextAttrs[statKey] >= 99 ? 0 : accumulated;
 
-      const statLabel = ATTRIBUTE_META[statKey]?.label || statKey;
+      const statLabel =
+        SUB_ATTRIBUTE_META[statKey]?.thai || ATTRIBUTE_META[statKey]?.label || statKey;
       effectsSummary.push({
         key: `xp_${statKey}`,
         label: `${statLabel} XP`,
         deltaText:
-          levelUps > 0
-            ? `+${xpGain.toFixed(2)} (🎉 อัป +${levelUps}!)`
+          totalLevelUps > 0
+            ? `+${xpGain.toFixed(2)} (🎉 อัป +${totalLevelUps}!)`
             : `+${xpGain.toFixed(2)}`,
         tone: 'positive',
       });
     }
   }
+
+  const syncedCoreAttrs = syncCoreFromDetailed(nextDetailed);
 
   const updatedPlayer = {
     ...player,
@@ -979,7 +1029,9 @@ export function resolveDilemmaChoice(player, dilemma, choiceId) {
     fitness: nextFitness,
     coach_trust: nextTrust,
     school_grade: nextSchoolGrade,
-    attributes: nextAttrs,
+    attributes: syncedCoreAttrs,
+    detailed_attributes: nextDetailed,
+    detailed_stat_progress: nextDetailedProgress,
     stat_progress: nextProgress,
     dilemma_cooldown: 2,
     last_dilemma_id: dilemma.id,

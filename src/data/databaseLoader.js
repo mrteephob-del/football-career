@@ -16,7 +16,7 @@ import {
 } from './packs/worldPyramidPack.js';
 import { DIVISION_ONE_EXPANSION_CLUBS } from './packs/divisionOneExpansion.js';
 import { ALL_DIVISIONS_EXPANSION_CLUBS } from './packs/allDivisionsExpansion.js';
-import { resolveClubLogoUrl } from './packs/clubLogos.js';
+import { resolveClubLogoUrl, resolveLeagueLogoUrl } from './packs/clubLogos.js';
 
 export const CUSTOM_PACK_STORAGE_KEY = 'pitchpath_custom_db_pack_v1';
 const IDB_NAME = 'pitchpath_world_db_v1';
@@ -455,6 +455,31 @@ const ENRICHED_EUROPE_LEAGUES = EUROPE_LEAGUES.map((l) => {
   return l;
 });
 
+const RAW_BUILTIN_LEAGUES = [...ENRICHED_EUROPE_LEAGUES, ...THAI_LEAGUES, ...EXTRA_LEAGUES];
+
+const YOUTH_LEAGUE_IDS = new Set(
+  RAW_BUILTIN_LEAGUES.filter((l) => l.type === 'YOUTH').map((l) => l.id)
+);
+
+function rebalanceClubReputation(club) {
+  const rep = club.reputation ?? 60;
+  // 1. Thai League 1 (Senior): realistic ASEAN top-flight band 58–71 (below J1/K1/Saudi, above T2)
+  if (club.league_id === 'THA_SENIOR_1') {
+    const normalized = Math.max(0, Math.min(1, (rep - 64) / (90 - 64)));
+    return Math.round(58 + normalized * 13);
+  }
+  // 2. Thai Youth Champions League: realistic ASEAN youth band 45–55
+  if (club.league_id === 'THA_YOUTH_1') {
+    const normalized = Math.max(0, Math.min(1, (rep - 58) / (86 - 58)));
+    return Math.round(45 + normalized * 10);
+  }
+  // 3. All Other Youth / Academy / Reserve Leagues: realistic academy band 46–68
+  if (YOUTH_LEAGUE_IDS.has(club.league_id)) {
+    return Math.max(46, Math.min(68, Math.round(rep * 0.62 + 11)));
+  }
+  return rep;
+}
+
 const ALL_BUILTIN_CLUBS = [
   ...EUROPE_CLUBS,
   ...THAI_CLUBS,
@@ -463,6 +488,8 @@ const ALL_BUILTIN_CLUBS = [
   ...ALL_DIVISIONS_EXPANSION_CLUBS,
 ].map((club) => ({
   ...club,
+  reputation: rebalanceClubReputation(club),
+  is_youth: YOUTH_LEAGUE_IDS.has(club.league_id),
   logo_url: club.logo_url || resolveClubLogoUrl(club.name),
 }));
 
@@ -471,14 +498,14 @@ const CLUB_COUNTS_BY_LEAGUE = ALL_BUILTIN_CLUBS.reduce((acc, c) => {
   return acc;
 }, {});
 
-const RAW_BUILTIN_LEAGUES = [...ENRICHED_EUROPE_LEAGUES, ...THAI_LEAGUES, ...EXTRA_LEAGUES];
-
 const FINAL_BUILTIN_LEAGUES = RAW_BUILTIN_LEAGUES.map((l) => {
   const count = CLUB_COUNTS_BY_LEAGUE[l.id] || l.teams_count || 10;
   const matchWeeks = (count - 1) * 2;
   const seasonWeeks = Math.max(30, matchWeeks + 4);
   return {
     ...l,
+    is_youth: l.type === 'YOUTH',
+    logo_url: l.logo_url || resolveLeagueLogoUrl(l.id),
     teams_count: count,
     match_weeks: matchWeeks,
     season_weeks: seasonWeeks,
@@ -762,12 +789,22 @@ function normalizeCustomPack(packData) {
     ...(packData.namePools && typeof packData.namePools === 'object' ? packData.namePools : {}),
   };
 
+  // Anti-cheat clamp on custom pack club parameters so modded packs cannot inject 999-stat cheat clubs
+  const safeClubs = (Array.isArray(packData.clubs) ? packData.clubs : []).map((club) => ({
+    ...club,
+    reputation: Math.max(35, Math.min(95, Number(club.reputation) || 65)),
+    youth_rating: Math.max(35, Math.min(95, Number(club.youth_rating) || 65)),
+    facilities_bonus: Math.max(0.85, Math.min(1.4, Number(club.facilities_bonus) || 1.05)),
+    weekly_allowance: Math.max(500, Math.min(50000, Number(club.weekly_allowance) || 2000)),
+    trial_threshold: Math.max(40, Math.min(80, Number(club.trial_threshold) || 55)),
+  }));
+
   return {
     meta,
     isCustom: true,
     countries: packData.countries,
     leagues: packData.leagues,
-    clubs: packData.clubs,
+    clubs: safeClubs,
     namePools: mergedNamePools,
   };
 }

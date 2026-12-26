@@ -1,5 +1,80 @@
 import { useState, useEffect } from 'react';
 import { Shield } from 'lucide-react';
+import { resolveLeagueLogoUrl, resolveNationalTeamLogoUrl } from '../../data/packs/clubLogos';
+
+export function LeagueBadge({ league, leagueId, size = 'sm', className = '' }) {
+  const url = league?.logo_url || resolveLeagueLogoUrl(league?.id || leagueId);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
+
+  const sizeMap = {
+    xs: 'w-5 h-5',
+    sm: 'w-7 h-7',
+    md: 'w-10 h-10',
+    lg: 'w-12 h-12',
+  };
+  const dim = sizeMap[size] || sizeMap.sm;
+
+  if (!url || failed) return null;
+
+  return (
+    <span
+      className={`inline-flex items-center justify-center rounded-lg bg-white/95 border border-slate-200/80 p-0.5 shadow-2xs shrink-0 overflow-hidden ${dim} ${className}`}
+      title={league?.name || ''}
+    >
+      <img
+        src={url}
+        alt={league?.short_name || league?.name || 'League'}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="w-full h-full object-contain"
+      />
+    </span>
+  );
+}
+
+export function NationalTeamBadge({ countryId, flag = '🏳️', name = '', size = 'md', className = '' }) {
+  const url = resolveNationalTeamLogoUrl(countryId);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
+
+  const sizeMap = {
+    xs: 'w-5 h-5 text-sm',
+    sm: 'w-8 h-8 text-lg',
+    md: 'w-12 h-12 text-2xl',
+    lg: 'w-16 h-16 text-3xl',
+  };
+  const dim = sizeMap[size] || sizeMap.md;
+
+  if (!url || failed) {
+    return (
+      <span className={`inline-flex items-center justify-center shrink-0 ${dim} ${className}`}>
+        {flag}
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={`inline-flex items-center justify-center rounded-xl bg-white/95 border border-white/25 p-1 shadow-sm shrink-0 overflow-hidden ${dim} ${className}`}
+      title={name}
+    >
+      <img
+        src={url}
+        alt={name || countryId}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="w-full h-full object-contain"
+      />
+    </span>
+  );
+}
 
 function hashStr(str = '') {
   let h = 2166136261;

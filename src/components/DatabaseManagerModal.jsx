@@ -227,7 +227,7 @@ export default function DatabaseManagerModal({ isOpen, onClose, onPackChanged })
         <div className="bg-[#0F172A] text-white px-5 py-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-              <Database className="w-5 h-5" />
+              
             </div>
             <div className="min-w-0">
               <h2
@@ -267,9 +267,7 @@ export default function DatabaseManagerModal({ isOpen, onClose, onPackChanged })
             >
               {statusBanner.type === 'ERROR' ? (
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              )}
+              ) : null}
               <span>{statusBanner.message}</span>
             </div>
           )}
@@ -305,7 +303,7 @@ export default function DatabaseManagerModal({ isOpen, onClose, onPackChanged })
                   onClick={handleResetDefault}
                   className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  
                   <span>รีเซ็ตเป็นแพ็กมาตรฐาน</span>
                 </button>
               )}
@@ -353,7 +351,7 @@ export default function DatabaseManagerModal({ isOpen, onClose, onPackChanged })
           {/* 2. Upload / Import Custom JSON Pack */}
           <section className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-3.5">
             <div className="flex items-center gap-2">
-              <Upload className="w-4 h-4 text-[#059669]" />
+              
               <h3 className="text-sm font-extrabold text-slate-900">
                 นำเข้าชุดข้อมูลกำหนดเอง (Import Custom .json Pack)
               </h3>
@@ -380,7 +378,7 @@ export default function DatabaseManagerModal({ isOpen, onClose, onPackChanged })
                 onChange={handleFileChange}
                 className="hidden"
               />
-              <FileJson className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
+              
               <p className="text-xs sm:text-sm font-bold text-slate-800">
                 คลิกเพื่อเลือกไฟล์ .json หรือลากไฟล์มาวางที่นี่
               </p>
@@ -409,7 +407,7 @@ export default function DatabaseManagerModal({ isOpen, onClose, onPackChanged })
               <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    
                     <div>
                       <p className="text-xs sm:text-sm font-extrabold text-emerald-950">
                         ตรวจสอบผ่าน! พร้อมนำเข้า:{' '}
@@ -449,7 +447,7 @@ export default function DatabaseManagerModal({ isOpen, onClose, onPackChanged })
                     onClick={() => handleApplyPack('MERGE')}
                     className="w-full inline-flex items-center justify-center gap-2 bg-[#059669] hover:bg-[#047857] text-white font-bold text-xs py-2.5 px-4 rounded-xl shadow-xs transition-colors cursor-pointer"
                   >
-                    <Check className="w-4 h-4" />
+                    
                     <span>ผสานเข้าฐานข้อมูลโลก (Merge — แนะนำ)</span>
                   </button>
                   <button
@@ -457,7 +455,7 @@ export default function DatabaseManagerModal({ isOpen, onClose, onPackChanged })
                     onClick={() => handleApplyPack('REPLACE')}
                     className="w-full inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl shadow-xs transition-colors cursor-pointer"
                   >
-                    <Upload className="w-3.5 h-3.5" />
+                    
                     <span>แทนที่ฐานข้อมูลทั้งหมด (Replace)</span>
                   </button>
                 </div>
@@ -474,7 +472,7 @@ export default function DatabaseManagerModal({ isOpen, onClose, onPackChanged })
                 onClick={handleExportCurrent}
                 className="inline-flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5 text-emerald-600" />
+                
                 <span>ส่งออกชุดข้อมูลปัจจุบัน (.json)</span>
               </button>
 
@@ -483,7 +481,7 @@ export default function DatabaseManagerModal({ isOpen, onClose, onPackChanged })
                 download="sample-europe-pack.json"
                 className="inline-flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl border border-slate-200 bg-white hover:border-emerald-400 hover:bg-emerald-50/40 text-xs font-bold text-emerald-800 transition-colors"
               >
-                <Globe className="w-3.5 h-3.5 text-emerald-600" />
+                
                 <span>ดาวน์โหลดไฟล์ตัวอย่างยุโรป (Template)</span>
               </a>
             </div>
@@ -497,14 +495,12 @@ export default function DatabaseManagerModal({ isOpen, onClose, onPackChanged })
               className="w-full px-4 py-3.5 sm:px-5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2">
-                <Terminal className="w-4 h-4 text-slate-700" />
+                
                 <span className="text-xs sm:text-sm font-extrabold text-slate-900">
                   คู่มือ CLI ดึงข้อมูลจริง (Kaggle EA FC CSV & API-Football v3)
                 </span>
               </div>
-              {cliOpen ? (
-                <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-              ) : (
+              {cliOpen ? null : (
                 <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
               )}
             </button>
@@ -529,12 +525,12 @@ export default function DatabaseManagerModal({ isOpen, onClose, onPackChanged })
                       >
                         {copiedId === item.id ? (
                           <>
-                            <Check className="w-3 h-3" />
+                            
                             <span>คัดลอกแล้ว!</span>
                           </>
                         ) : (
                           <>
-                            <Copy className="w-3 h-3" />
+                            
                             <span>คัดลอก</span>
                           </>
                         )}

@@ -137,9 +137,7 @@ export default function AuthModal() {
                   : 'bg-rose-50 border-rose-200 text-rose-800'
               }`}
             >
-              {message.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              ) : (
+              {message.type === 'success' ? null : (
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
               )}
               <span>{message.text}</span>
@@ -165,7 +163,7 @@ export default function AuthModal() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-700">
-                      <Cloud className="w-3.5 h-3.5" />
+                      
                       เชื่อมต่อ Google แล้ว
                     </span>
                     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
@@ -191,7 +189,7 @@ export default function AuthModal() {
                   onClick={handleManualSync}
                   className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <CloudUpload className="w-4 h-4" />
+                  
                   <span>ซิงก์ขึ้นบอร์ดเลย</span>
                 </button>
                 <button
@@ -200,7 +198,7 @@ export default function AuthModal() {
                   onClick={handleRestore}
                   className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <CloudDownload className="w-4 h-4" />
+                  
                   <span>โหลดเซฟ Cloud</span>
                 </button>
               </div>
@@ -211,29 +209,26 @@ export default function AuthModal() {
                 onClick={handleSignOut}
                 className="w-full py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <LogOut className="w-4 h-4" />
+                
                 <span>ออกจากระบบ</span>
               </button>
             </div>
           ) : (
             /* Google Sign-In Screen */
             <div className="space-y-4">
-              <div className="text-center space-y-1.5">
+              <div className="text-center">
                 <h3 className="text-lg font-extrabold text-slate-900">
                   เข้าสู่เซิร์ฟเวอร์กลางด้วย Google
                 </h3>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  เชื่อมต่อบัญชี Google เพียงคลิกเดียว เพื่อเซฟอาชีพขึ้น Cloud และแข่งอันดับกับผู้เล่นทุกคนบน Global Leaderboard
-                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 flex items-center gap-2">
-                  <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+                  
                   <span className="font-bold text-slate-700">ขึ้นบอร์ด Leaderboard</span>
                 </div>
                 <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                  
                   <span className="font-bold text-slate-700">Cloud Save ข้ามเครื่อง</span>
                 </div>
               </div>

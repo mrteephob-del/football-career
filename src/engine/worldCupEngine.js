@@ -1,12 +1,157 @@
 /**
- * National Team Call-Ups, World Cup Qualifiers, and Quadrennial FIFA World Cup Engine.
- * World Cup takes place every 4 years: 2030, 2034, 2038, 2042... (endYear % 4 === 2).
+ * National Team Call-Ups, Confederation-Based World Cup Qualifiers,
+ * Inter-Confederation Play-Offs, and 48-Team FIFA World Cup Engine (2026+ Official Rules).
+ * - 48 teams: 12 groups of 4 -> Top 2 + 8 best 3rd-place teams -> Round of 32 -> R16 -> QF -> SF -> Final.
+ * - Confederation slots: UEFA 16 | CAF 9+1 | AFC 8+1 | CONMEBOL 6+1 | CONCACAF 6+2 | OFC 1+1.
+ * - World Cup takes place every 4 years: 2030, 2034, 2038, 2042... (endYear % 4 === 2).
  */
 
 import { getNationalityById, NATIONALITIES } from '../data/mockDatabase.js';
 import { calculateOVR, clamp } from './playerEngine.js';
 
-export const INTERNATIONAL_BREAK_WEEKS = [10, 20];
+// Pure FIFA International Break weeks (never overlap with domestic league match weeks)
+export const INTERNATIONAL_BREAK_WEEKS = [10, 19];
+
+export const FIFA_CONFEDERATION_SLOTS = {
+  UEFA: {
+    id: 'UEFA',
+    name: 'โซนยุโรป (UEFA)',
+    directSlots: 16,
+    playoffSlots: 0,
+    qualifierLabel: 'ฟุตบอลโลกรอบคัดเลือก โซนยุโรป (UEFA)',
+    directPointsTarget: 10,
+    playoffPointsTarget: 10,
+  },
+  AFC: {
+    id: 'AFC',
+    name: 'โซนเอเชีย (AFC)',
+    directSlots: 8,
+    playoffSlots: 1,
+    qualifierLabel: 'ฟุตบอลโลกรอบคัดเลือก โซนเอเชีย (AFC)',
+    directPointsTarget: 9,
+    playoffPointsTarget: 6,
+  },
+  CAF: {
+    id: 'CAF',
+    name: 'โซนแอฟริกา (CAF)',
+    directSlots: 9,
+    playoffSlots: 1,
+    qualifierLabel: 'ฟุตบอลโลกรอบคัดเลือก โซนแอฟริกา (CAF)',
+    directPointsTarget: 9,
+    playoffPointsTarget: 6,
+  },
+  CONMEBOL: {
+    id: 'CONMEBOL',
+    name: 'โซนอเมริกาใต้ (CONMEBOL)',
+    directSlots: 6,
+    playoffSlots: 1,
+    qualifierLabel: 'ฟุตบอลโลกรอบคัดเลือก โซนอเมริกาใต้ (CONMEBOL)',
+    directPointsTarget: 9,
+    playoffPointsTarget: 6,
+  },
+  CONCACAF: {
+    id: 'CONCACAF',
+    name: 'โซนอเมริกาเหนือ (CONCACAF)',
+    directSlots: 6,
+    playoffSlots: 2,
+    qualifierLabel: 'ฟุตบอลโลกรอบคัดเลือก โซนคอนคาเคฟ (CONCACAF)',
+    directPointsTarget: 8,
+    playoffPointsTarget: 5,
+  },
+  OFC: {
+    id: 'OFC',
+    name: 'โซนโอเชียเนีย (OFC)',
+    directSlots: 1,
+    playoffSlots: 1,
+    qualifierLabel: 'ฟุตบอลโลกรอบคัดเลือก โซนโอเชียเนีย (OFC)',
+    directPointsTarget: 9,
+    playoffPointsTarget: 6,
+  },
+};
+
+/**
+ * Extra regional FIFA member opponents so every confederation plays strictly
+ * against real teams from its OWN confederation during World Cup Qualifiers!
+ */
+const CONFEDERATION_EXTRA_OPPONENTS = {
+  AFC: [
+    { id: 'AUS', name: 'ออสเตรเลีย', flag: '🇦🇺', confederation: 'AFC', strength: 77 },
+    { id: 'IRN', name: 'อิหร่าน', flag: '🇮🇷', confederation: 'AFC', strength: 78 },
+    { id: 'SAU', name: 'ซาอุดีอาระเบีย', flag: '🇸🇦', confederation: 'AFC', strength: 74 },
+    { id: 'QAT', name: 'กาตาร์', flag: '🇶🇦', confederation: 'AFC', strength: 72 },
+    { id: 'UZB', name: 'อุซเบกิสถาน', flag: '🇺🇿', confederation: 'AFC', strength: 73 },
+    { id: 'VIE', name: 'เวียดนาม', flag: '🇻🇳', confederation: 'AFC', strength: 64 },
+    { id: 'IDN', name: 'อินโดนีเซีย', flag: '🇮🇩', confederation: 'AFC', strength: 66 },
+    { id: 'IRQ', name: 'อิรัก', flag: '🇮🇶', confederation: 'AFC', strength: 71 },
+  ],
+  CONMEBOL: [
+    { id: 'COL', name: 'โคลอมเบีย', flag: '🇨🇴', confederation: 'CONMEBOL', strength: 82 },
+    { id: 'ECU', name: 'เอกวาดอร์', flag: '🇪🇨', confederation: 'CONMEBOL', strength: 78 },
+    { id: 'CHI', name: 'ชิลี', flag: '🇨🇱', confederation: 'CONMEBOL', strength: 75 },
+    { id: 'PAR', name: 'ปารากวัย', flag: '🇵🇾', confederation: 'CONMEBOL', strength: 74 },
+    { id: 'PER', name: 'เปรู', flag: '🇵🇪', confederation: 'CONMEBOL', strength: 72 },
+  ],
+  CONCACAF: [
+    { id: 'MEX', name: 'เม็กซิโก', flag: '🇲🇽', confederation: 'CONCACAF', strength: 79 },
+    { id: 'CAN', name: 'แคนาดา', flag: '🇨🇦', confederation: 'CONCACAF', strength: 77 },
+    { id: 'CRC', name: 'คอสตาริกา', flag: '🇨🇷', confederation: 'CONCACAF', strength: 73 },
+    { id: 'PAN', name: 'ปานามา', flag: '🇵🇦', confederation: 'CONCACAF', strength: 72 },
+    { id: 'JAM', name: 'จาเมกา', flag: '🇯🇲', confederation: 'CONCACAF', strength: 71 },
+  ],
+  CAF: [
+    { id: 'MAR', name: 'โมร็อกโก', flag: '🇲🇦', confederation: 'CAF', strength: 83 },
+    { id: 'SEN', name: 'เซเนกัล', flag: '🇸🇳', confederation: 'CAF', strength: 80 },
+    { id: 'EGY', name: 'อียิปต์', flag: '🇪🇬', confederation: 'CAF', strength: 78 },
+    { id: 'NGA', name: 'ไนจีเรีย', flag: '🇳🇬', confederation: 'CAF', strength: 79 },
+    { id: 'CIV', name: 'ไอวอรีโคสต์', flag: '🇨🇮', confederation: 'CAF', strength: 78 },
+  ],
+  OFC: [
+    { id: 'NZL', name: 'นิวซีแลนด์', flag: '🇳🇿', confederation: 'OFC', strength: 70 },
+    { id: 'FIJ', name: 'ฟิจิ', flag: '🇫🇯', confederation: 'OFC', strength: 58 },
+    { id: 'NCL', name: 'นิวแคลิโดเนีย', flag: '🇳🇨', confederation: 'OFC', strength: 59 },
+    { id: 'TAH', name: 'ตาฮีตี', flag: '🇵🇫', confederation: 'OFC', strength: 57 },
+  ],
+  UEFA: [
+    { id: 'SUI', name: 'สวิตเซอร์แลนด์', flag: '🇨🇭', confederation: 'UEFA', strength: 81 },
+    { id: 'DEN', name: 'เดนมาร์ก', flag: '🇩🇰', confederation: 'UEFA', strength: 80 },
+    { id: 'AUT', name: 'ออสเตรีย', flag: '🇦🇹', confederation: 'UEFA', strength: 79 },
+    { id: 'POL', name: 'โปแลนด์', flag: '🇵🇱', confederation: 'UEFA', strength: 78 },
+  ],
+};
+
+export function getConfederationSlotMeta(confederationId = 'AFC') {
+  return FIFA_CONFEDERATION_SLOTS[confederationId] || FIFA_CONFEDERATION_SLOTS.AFC;
+}
+
+export function getConfederationQualifierStatus(player) {
+  const nation = getNationalityById(player?.nationality_id || 'THA');
+  const conf = nation?.confederation || 'AFC';
+  const slotMeta = getConfederationSlotMeta(conf);
+  const intl = ensureInternationalState(player);
+  const pts = intl.qualifierPoints || 0;
+  const played = intl.qualifiersPlayed || 0;
+
+  // High-ranked FIFA powers or players meeting direct points target qualify directly;
+  // mid points enter Inter-Confederation Play-Offs (for non-UEFA confederations).
+  let status = 'IN_PROGRESS';
+  let statusLabel = 'กำลังแข่งขันรอบคัดเลือก';
+  if (pts >= slotMeta.directPointsTarget || (nation.strength >= 82 && played >= 2)) {
+    status = 'QUALIFIED';
+    statusLabel = 'คว้าตั๋วฟุตบอลโลกรอบสุดท้าย (48 ทีม) แล้ว!';
+  } else if (slotMeta.playoffSlots > 0 && pts >= slotMeta.playoffPointsTarget) {
+    status = 'PLAYOFF';
+    statusLabel = 'ได้สิทธิ์ลุยรอบเพลย์ออฟข้ามทวีป (6 ทีมคัด 2)';
+  }
+
+  return {
+    confederation: conf,
+    slotMeta,
+    played,
+    points: pts,
+    status,
+    statusLabel,
+  };
+}
 
 const WORLD_CUP_HOSTS = {
   2030: 'สเปน / โปรตุเกส / โมร็อกโก',
@@ -125,8 +270,18 @@ export function rollInternationalCallUp(player, season, week, dateFormatted) {
   // Roll against selectionChance
   if (Math.random() * 100 > standing.selectionChance) return null;
 
-  const opponents = NATIONALITIES.filter((n) => n.id !== standing.nation.id);
-  const opponent = opponents[Math.floor(Math.random() * opponents.length)];
+  const conf = standing.nation.confederation || 'AFC';
+  const slotMeta = getConfederationSlotMeta(conf);
+  const sameConfFromMain = NATIONALITIES.filter(
+    (n) => n.id !== standing.nation.id && n.confederation === conf
+  );
+  const extraConf = (CONFEDERATION_EXTRA_OPPONENTS[conf] || []).filter(
+    (n) => n.id !== standing.nation.id
+  );
+  const opponents = [...sameConfFromMain, ...extraConf];
+  const fallbackPool = NATIONALITIES.filter((n) => n.id !== standing.nation.id);
+  const pool = opponents.length > 0 ? opponents : fallbackPool;
+  const opponent = pool[Math.floor(Math.random() * pool.length)];
 
   return {
     id: `INTL_S${season}_W${week}`,
@@ -134,7 +289,8 @@ export function rollInternationalCallUp(player, season, week, dateFormatted) {
     week,
     dateFormatted,
     type: 'WC_QUALIFIER',
-    title: 'ฟุตบอลโลกรอบคัดเลือก (World Cup Qualifiers)',
+    title: slotMeta.qualifierLabel,
+    confederation: conf,
     playerNation: standing.nation,
     opponentNation: opponent,
     selectionChance: standing.selectionChance,
@@ -235,15 +391,34 @@ export function simulateInternationalMatch({
 }
 
 /**
- * Builds the 32-nation (represented via player's 4-team Group + Knockout Bracket) FIFA World Cup state!
+ * Builds the 48-Team FIFA World Cup Finals (2026+ Official Format):
+ * - If the nation finished in its Confederation's Play-Off slot, starts with a 1-leg Inter-Confederation Play-Off!
+ * - Group Stage: 12 Groups of 4 teams -> Top 2 + 8 Best 3rd-Place Teams advance to Round of 32 (R32).
+ * - Knockout: R32 -> R16 -> QF -> SF -> FINAL.
  */
 export function createWorldCupTournament(player, year) {
   const playerNation = getNationalityById(player.nationality_id || 'THA');
-  const pool = NATIONALITIES.filter((n) => n.id !== playerNation.id)
-    .sort(() => Math.random() - 0.5);
+  const qualStatus = getConfederationQualifierStatus(player);
+  const needsInterPlayoff =
+    qualStatus.status === 'PLAYOFF' && qualStatus.slotMeta.playoffSlots > 0;
 
-  const groupOpponents = pool.slice(0, 3);
-  const knockoutPool = pool.slice(3);
+  const allWorldNations = [
+    ...NATIONALITIES,
+    ...Object.values(CONFEDERATION_EXTRA_OPPONENTS).flat(),
+  ].filter((n, idx, arr) => n.id !== playerNation.id && arr.findIndex((x) => x.id === n.id) === idx);
+
+  const pool = [...allWorldNations].sort(() => Math.random() - 0.5);
+
+  // Pick a non-UEFA inter-confederation play-off opponent from a different confederation
+  const playoffPool = pool.filter(
+    (n) => n.confederation !== 'UEFA' && n.confederation !== playerNation.confederation
+  );
+  const playoffOpponent = playoffPool[0] || pool[0];
+
+  const groupOpponents = pool.filter((n) => n.id !== playoffOpponent?.id).slice(0, 3);
+  const knockoutPool = pool.filter(
+    (n) => n.id !== playoffOpponent?.id && !groupOpponents.some((g) => g.id === n.id)
+  );
 
   const groupTeams = [playerNation, ...groupOpponents].map((n) => ({
     nation: n,
@@ -261,14 +436,16 @@ export function createWorldCupTournament(player, year) {
 
   return {
     year,
+    formatTeams: 48,
     host: getWorldCupHost(year),
     playerNation,
-    stage: 'GROUP', // 'GROUP' | 'R16' | 'QF' | 'SF' | 'FINAL' | 'COMPLETE'
+    stage: needsInterPlayoff ? 'INTER_PLAYOFF' : 'GROUP', // 'INTER_PLAYOFF' | 'GROUP' | 'R32' | 'R16' | 'QF' | 'SF' | 'FINAL' | 'COMPLETE'
     groupMatchIndex: 0, // 0, 1, 2
     groupOpponents,
     groupTable: groupTeams,
     knockoutPool,
-    currentOpponent: groupOpponents[0],
+    currentOpponent: needsInterPlayoff ? playoffOpponent : groupOpponents[0],
+    qualifiedViaThirdPlace: false,
     matchesLog: [],
     tournamentStats: {
       matches: 0,
@@ -276,7 +453,7 @@ export function createWorldCupTournament(player, year) {
       assists: 0,
       ratingSum: 0,
     },
-    finalOutcome: null, // 'CHAMPION' | 'RUNNER_UP' | 'SEMI_FINAL' | 'QUARTER_FINAL' | 'ROUND_OF_16' | 'GROUP_STAGE'
+    finalOutcome: null, // 'CHAMPION' | 'RUNNER_UP' | 'SEMI_FINAL' | 'QUARTER_FINAL' | 'ROUND_OF_16' | 'ROUND_OF_32' | 'GROUP_STAGE' | 'PLAYOFF_EXIT'
     awards: [],
     eliminated: false,
   };
@@ -321,7 +498,9 @@ export function playWorldCupStep(tournament, player, approach = 'BALANCED') {
   if (!tournament || tournament.stage === 'COMPLETE') return { tournament, matchResult: null };
 
   const stageLabels = {
-    GROUP: `รอบแบ่งกลุ่ม นัดที่ ${tournament.groupMatchIndex + 1}/3`,
+    INTER_PLAYOFF: 'รอบเพลย์ออฟข้ามทวีป (Inter-Confederation Play-Off)',
+    GROUP: `รอบแบ่งกลุ่ม (48 ทีม) นัดที่ ${tournament.groupMatchIndex + 1}/3`,
+    R32: 'รอบ 32 ทีมสุดท้าย (Round of 32)',
     R16: 'รอบ 16 ทีมสุดท้าย (Round of 16)',
     QF: 'รอบ 8 ทีมสุดท้าย (Quarter-Final)',
     SF: 'รอบรองชนะเลิศ (Semi-Final)',
@@ -347,7 +526,35 @@ export function playWorldCupStep(tournament, player, approach = 'BALANCED') {
 
   const nextMatchesLog = [matchResult, ...tournament.matchesLog];
 
-  // Handle GROUP STAGE
+  // Handle INTER-CONFEDERATION PLAY-OFF (6 teams -> 2 spots)
+  if (tournament.stage === 'INTER_PLAYOFF') {
+    if (matchResult.won) {
+      return {
+        matchResult,
+        tournament: {
+          ...tournament,
+          stage: 'GROUP',
+          groupMatchIndex: 0,
+          currentOpponent: tournament.groupOpponents[0],
+          matchesLog: nextMatchesLog,
+          tournamentStats: nextStats,
+        },
+      };
+    }
+    return {
+      matchResult,
+      tournament: finalizeWorldCupAwards({
+        ...tournament,
+        stage: 'COMPLETE',
+        matchesLog: nextMatchesLog,
+        tournamentStats: nextStats,
+        finalOutcome: 'PLAYOFF_EXIT',
+        eliminated: true,
+      }),
+    };
+  }
+
+  // Handle GROUP STAGE (48-Team Rule: Top 2 + Best 8 of 12 3rd-place teams advance to R32)
   if (tournament.stage === 'GROUP') {
     let nextTable = applyMatchToGroupRow(
       tournament.groupTable,
@@ -383,18 +590,23 @@ export function playWorldCupStep(tournament, player, approach = 'BALANCED') {
       };
     }
 
-    // Group stage finished — check top 2 qualification
+    // Group stage finished — check Top 2 OR Top 8 of 12 3rd-place teams!
     const myRank = sortedTable.findIndex((r) => r.isPlayer) + 1;
-    if (myRank <= 2) {
+    const myRow = sortedTable[myRank - 1];
+    const qualifiedAsBestThird =
+      myRank === 3 && (myRow.points >= 4 || (myRow.points === 3 && myRow.gd >= -1));
+
+    if (myRank <= 2 || qualifiedAsBestThird) {
       const nextOpp = tournament.knockoutPool[0] || NATIONALITIES[0];
       return {
         matchResult,
         tournament: {
           ...tournament,
-          stage: 'R16',
+          stage: 'R32',
           groupMatchIndex: 3,
           groupTable: sortedTable,
           currentOpponent: nextOpp,
+          qualifiedViaThirdPlace: qualifiedAsBestThird,
           matchesLog: nextMatchesLog,
           tournamentStats: nextStats,
         },
@@ -416,12 +628,13 @@ export function playWorldCupStep(tournament, player, approach = 'BALANCED') {
     };
   }
 
-  // Handle KNOCKOUT STAGES
-  const knockoutOrder = ['R16', 'QF', 'SF', 'FINAL'];
+  // Handle KNOCKOUT STAGES (Official 48-Team Bracket: R32 -> R16 -> QF -> SF -> FINAL)
+  const knockoutOrder = ['R32', 'R16', 'QF', 'SF', 'FINAL'];
   const currentIdx = knockoutOrder.indexOf(tournament.stage);
 
   if (!matchResult.won) {
     const lossOutcomeMap = {
+      R32: 'ROUND_OF_32',
       R16: 'ROUND_OF_16',
       QF: 'QUARTER_FINAL',
       SF: 'SEMI_FINAL',
@@ -540,5 +753,7 @@ export const WORLD_CUP_OUTCOME_LABELS = {
   SEMI_FINAL: 'เข้าถึงรอบรองชนะเลิศ (Top 4)',
   QUARTER_FINAL: 'เข้าถึงรอบ 8 ทีมสุดท้าย',
   ROUND_OF_16: 'เข้าถึงรอบ 16 ทีมสุดท้าย',
+  ROUND_OF_32: 'เข้าถึงรอบ 32 ทีมสุดท้าย',
   GROUP_STAGE: 'ตกรอบแบ่งกลุ่ม',
+  PLAYOFF_EXIT: 'ตกรอบเพลย์ออฟข้ามทวีป',
 };

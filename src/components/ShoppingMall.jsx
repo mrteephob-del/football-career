@@ -185,19 +185,19 @@ export default function ShoppingMall({ onNotice }) {
               >
                 {limitStatus.owned ? (
                   <>
-                    <CheckCircle2 className="w-4 h-4" />
+                    
                     <span>เป็นเจ้าของแล้ว</span>
                   </>
                 ) : limitStatus.lockedByAge ? (
                   <>
-                    <Lock className="w-4 h-4" />
+                    
                     <span>{limitStatus.reason}</span>
                   </>
                 ) : limitStatus.quotaReached ? (
                   <span>{limitStatus.reason}</span>
                 ) : canAfford ? (
                   <>
-                    <Coins className="w-4 h-4" />
+                    
                     <span>
                       {item.consumable
                         ? `ซื้อใช้เลย (${formatCurrency(price, sym)})`

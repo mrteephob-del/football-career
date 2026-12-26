@@ -37,6 +37,7 @@ import {
 } from '../engine/lifestyleEngine';
 import HouseModelVisual from './HouseModelVisual';
 import ShoppingMall from './ShoppingMall';
+import GameIcon3D from './ui/GameIcon3D';
 import {
   BRAND_TIERS,
   ENDORSEMENT_MIN_AGE,
@@ -187,15 +188,12 @@ export default function LifestyleHub() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
-              <PiggyBank className="w-3.5 h-3.5" />
+              
               ชีวิตประจำวัน & พอร์ตการลงทุน (Life & Wealth)
             </span>
             <h2 className="text-2xl sm:text-3xl font-extrabold mt-1">
               มูลค่าสุทธิ {formatCurrency(netWorth.totalNetWorth, sym)}
             </h2>
-            <p className="text-xs text-slate-300 mt-1">
-              บริหารค่าครองชีพ อัปเกรดทีมดูแลส่วนตัว และสร้าง Passive Income จากการลงทุนทุกสัปดาห์
-            </p>
           </div>
 
           <div className="grid grid-cols-3 gap-2.5 shrink-0">
@@ -260,16 +258,16 @@ export default function LifestyleHub() {
       )}
 
       {/* Clean Sub-Navigation */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[
-          { id: 'LIFESTYLE', label: 'บ้าน & ที่อยู่อาศัย', icon: Home },
-          { id: 'MALL', label: 'ช้อปปิ้งของใช้', icon: ShoppingCart },
-          { id: 'SHOP', label: 'อุปกรณ์ & ทีมส่วนตัว', icon: ShoppingBag },
-          { id: 'INVEST', label: 'การลงทุน', icon: TrendingUp, locked: !isAdult },
+          { id: 'LIFESTYLE', label: 'บ้าน & ที่อยู่อาศัย', icon: Home, icon3d: 'house' },
+          { id: 'MALL', label: 'ช้อปปิ้งของใช้', icon: ShoppingCart, icon3d: 'shopping' },
+          { id: 'INVEST', label: 'การลงทุน', icon: TrendingUp, icon3d: 'invest', locked: !isAdult },
           {
             id: 'SPONSOR',
             label: 'โฆษณา & พรีเซ็นเตอร์',
             icon: Megaphone,
+            icon3d: 'sponsor',
             locked: !isAdult,
             badge:
               isAdult && endorsements.pendingOffers.length > 0
@@ -284,13 +282,13 @@ export default function LifestyleHub() {
               key={tab.id}
               type="button"
               onClick={() => setSubTab(tab.id)}
-              className={`flex items-center justify-center gap-2 py-3 px-3 rounded-2xl border text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                 active
                   ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                   : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-400'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0" />
+              <GameIcon3D name={tab.icon3d} size={20} fallback={Icon} />
               <span className="truncate">{tab.label}</span>
               {tab.locked && (
                 <Lock className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-white/80' : 'text-amber-500'}`} />
@@ -319,7 +317,7 @@ export default function LifestyleHub() {
             /* Locked State for Players Under 18 */
             <div className="bg-white rounded-3xl border border-slate-200/80 p-8 text-center space-y-4 shadow-2xs">
               <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
-                <Lock className="w-8 h-8" />
+                
               </div>
               <div className="max-w-md mx-auto space-y-2">
                 <h3 className="text-lg font-extrabold text-slate-900">
@@ -333,7 +331,7 @@ export default function LifestyleHub() {
               </div>
               <div className="inline-flex flex-wrap items-center justify-center gap-3 rounded-2xl bg-slate-50 border border-slate-200/70 px-5 py-3 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-bold text-violet-700">
-                  <Users className="w-4 h-4" />
+                  
                   ผู้ติดตามสะสมปัจจุบัน: {formatFollowers(player.followers || 250)} คน
                 </span>
                 <span className="text-slate-300">•</span>
@@ -354,7 +352,7 @@ export default function LifestyleHub() {
                       {commercialTier.label}
                     </span>
                     <span className="inline-flex items-center gap-1 text-xs font-bold text-violet-700">
-                      <Users className="w-3.5 h-3.5" />
+                      
                       {formatFollowers(player.followers || 250)} ผู้ติดตาม
                     </span>
                   </div>
@@ -376,7 +374,7 @@ export default function LifestyleHub() {
                     onClick={handleRefreshBrands}
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-bold transition-colors cursor-pointer"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
+                    
                     <span>หาดีลแบรนด์ใหม่</span>
                   </button>
                 </div>
@@ -386,7 +384,7 @@ export default function LifestyleHub() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                    <Briefcase className="w-4 h-4 text-emerald-600" />
+                    
                     สัญญาพรีเซ็นเตอร์ที่กำลังดำเนินการ ({endorsements.activeDeals.length}/
                     {MAX_ACTIVE_BRAND_DEALS})
                   </h3>
@@ -464,7 +462,7 @@ export default function LifestyleHub() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                    <Megaphone className="w-4 h-4 text-amber-500" />
+                    
                     ข้อเสนอโฆษณา & พรีเซ็นเตอร์ที่ติดต่อเข้ามา ({endorsements.pendingOffers.length})
                   </h3>
                   <span className="text-[11px] text-slate-400">
@@ -482,7 +480,7 @@ export default function LifestyleHub() {
                       onClick={handleRefreshBrands}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
+                      
                       <span>ค้นหาข้อเสนอโฆษณาตอนนี้</span>
                     </button>
                   </div>
@@ -610,7 +608,7 @@ export default function LifestyleHub() {
           {!isAdult ? (
             <div className="bg-white rounded-3xl border border-slate-200/80 p-8 text-center space-y-4 shadow-2xs">
               <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
-                <Lock className="w-8 h-8" />
+                
               </div>
               <div className="max-w-md mx-auto space-y-2">
                 <h3 className="text-lg font-extrabold text-slate-900">
@@ -624,7 +622,7 @@ export default function LifestyleHub() {
               </div>
               <div className="inline-flex flex-wrap items-center justify-center gap-3 rounded-2xl bg-slate-50 border border-slate-200/70 px-5 py-3 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700">
-                  <Wallet className="w-4 h-4" />
+                  
                   เงินสดออมปัจจุบัน: {formatCurrency(netWorth.cash, sym)}
                 </span>
                 <span className="text-slate-300">•</span>
@@ -715,7 +713,7 @@ export default function LifestyleHub() {
 
                   {locked ? (
                     <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-500 flex items-center gap-2">
-                      <Lock className="w-4 h-4 shrink-0" />
+                      
                       <span>ปลดล็อกเมื่อ Media Hype ≥ {product.minHype} (ปัจจุบัน {player.media_hype || 15})</span>
                     </div>
                   ) : (
@@ -726,7 +724,7 @@ export default function LifestyleHub() {
                         onClick={() => handleInvest(product, 1)}
                         className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold transition-colors cursor-pointer disabled:cursor-not-allowed"
                       >
-                        <ArrowUpRight className="w-3.5 h-3.5" />
+                        
                         <span>ลงทุน {formatCurrency(unit, sym)}</span>
                       </button>
                       <button
@@ -815,11 +813,11 @@ export default function LifestyleHub() {
                     {currentHouse.areaSqm.toLocaleString()} ตร.ม.
                   </span>
                   <span className="inline-flex items-center gap-1 font-bold">
-                    <BedDouble className="w-3.5 h-3.5 text-emerald-600" />
+                    
                     {currentHouse.bedrooms} ห้องนอน
                   </span>
                   <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
-                    <Home className="w-3.5 h-3.5" />
+                    
                     เป็นเจ้าของแล้ว {ls.ownedHouses.length}/{HOUSING_CATALOG.length} หลัง
                   </span>
                 </div>
@@ -887,7 +885,7 @@ export default function LifestyleHub() {
                         </span>
                       )}
                       <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-900/75 text-white opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Eye className="w-3 h-3" /> ดูโมเดล
+                         ดูโมเดล
                       </span>
                     </button>
 
@@ -948,17 +946,17 @@ export default function LifestyleHub() {
                     >
                       {isCurrent ? (
                         <>
-                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          
                           <span>พักอาศัยอยู่ที่นี่</span>
                         </>
                       ) : isOwned ? (
                         <>
-                          <Home className="w-3.5 h-3.5" />
+                          
                           <span>ย้ายเข้าอยู่</span>
                         </>
                       ) : canAfford ? (
                         <>
-                          <Coins className="w-3.5 h-3.5" />
+                          
                           <span>ซื้อบ้าน ({formatCurrency(price, sym)})</span>
                         </>
                       ) : (
@@ -1056,74 +1054,6 @@ export default function LifestyleHub() {
             </div>
           </div>
         </div>
-      )}
-
-      {/* ==================== TAB 3: GEAR, PERSONAL STAFF & ASSETS ==================== */}
-      {subTab === 'SHOP' && (
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {LIFESTYLE_ITEMS.map((item) => {
-            const owned = ls.ownedItems.includes(item.id);
-            const price = getScaledPrice(item.priceThb, countryId);
-            const canAfford = (player.money || 0) >= price;
-
-            return (
-              <div
-                key={item.id}
-                className={`rounded-2xl border p-5 bg-white flex flex-col justify-between gap-4 ${
-                  owned ? 'border-emerald-300 bg-emerald-50/30' : 'border-slate-200/80'
-                }`}
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                        {item.category === 'STAFF'
-                          ? 'ทีมดูแลส่วนตัว'
-                          : item.category === 'ASSET'
-                            ? 'ทรัพย์สินหรู'
-                            : 'อุปกรณ์ & สุขภาพ'}
-                      </span>
-                      <h3 className="text-base font-extrabold text-slate-900 mt-0.5">{item.name}</h3>
-                    </div>
-                    <span className="font-stat font-extrabold text-sm text-slate-900 shrink-0">
-                      {formatCurrency(price, sym)}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-2 leading-relaxed">{item.description}</p>
-                  <p className="mt-3 text-xs font-bold text-emerald-700 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                    <span>{item.effectText}</span>
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={owned || !canAfford}
-                  onClick={() => handleBuyItem(item)}
-                  className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all ${
-                    owned
-                      ? 'bg-emerald-100 text-emerald-800 cursor-default'
-                      : canAfford
-                        ? 'bg-slate-900 hover:bg-emerald-600 text-white cursor-pointer'
-                        : 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                  }`}
-                >
-                  {owned ? (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>ครอบครองแล้ว</span>
-                    </>
-                  ) : (
-                    <>
-                      <Coins className="w-3.5 h-3.5" />
-                      <span>{canAfford ? `ซื้อ / จ้าง (${formatCurrency(price, sym)})` : 'เงินสดไม่พอ'}</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            );
-          })}
-        </section>
       )}
     </div>
   );

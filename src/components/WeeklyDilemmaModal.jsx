@@ -107,7 +107,7 @@ export default function WeeklyDilemmaModal({ dilemma, player, currencySymbol, on
           <div className={`grid gap-2 text-xs ${isStudent ? 'grid-cols-4' : 'grid-cols-3'}`}>
             <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-2.5 py-2 text-center">
               <p className="text-[10px] text-slate-400 font-bold flex items-center justify-center gap-1">
-                <Coins className="w-3 h-3 text-emerald-600" />
+                
                 เงินสด
               </p>
               <p className="font-stat font-extrabold text-slate-900 mt-0.5 truncate">
@@ -117,7 +117,7 @@ export default function WeeklyDilemmaModal({ dilemma, player, currencySymbol, on
 
             <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-2.5 py-2 text-center">
               <p className="text-[10px] text-slate-400 font-bold flex items-center justify-center gap-1">
-                <Smile className="w-3 h-3 text-sky-600" />
+                
                 กำลังใจ
               </p>
               <p className="font-stat font-extrabold text-slate-900 mt-0.5">{player.morale}</p>
@@ -202,12 +202,12 @@ export default function WeeklyDilemmaModal({ dilemma, player, currencySymbol, on
                         >
                           {cantAfford ? (
                             <>
-                              <Lock className="w-3 h-3" />
+                              
                               <span>เงินไม่พอ ({formatCurrency(cost, sym)})</span>
                             </>
                           ) : (
                             <>
-                              <Coins className="w-3 h-3" />
+                              
                               <span>ค่าใช้จ่าย {formatCurrency(cost, sym)}</span>
                             </>
                           )}
@@ -225,7 +225,7 @@ export default function WeeklyDilemmaModal({ dilemma, player, currencySymbol, on
                               : 'bg-rose-50 text-rose-700 border-rose-200'
                         }`}
                       >
-                        <Dices className="w-3.5 h-3.5" />
+                        
                         <span>{successRate}%</span>
                       </span>
                     )}
@@ -247,9 +247,7 @@ export default function WeeklyDilemmaModal({ dilemma, player, currencySymbol, on
                   <div className="flex items-center gap-2 font-extrabold text-sm">
                     {outcome.wasRisky && !outcome.success ? (
                       <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                    ) : (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    )}
+                    ) : null}
                     <span>
                       {outcome.wasRisky
                         ? outcome.success

@@ -3,6 +3,14 @@
  */
 
 import { CURRENCY_SCALES, FAMILY_BACKGROUNDS, getCountryById } from '../data/mockDatabase.js';
+import { getDifficultyConfig } from './difficultyEngine.js';
+import { enforcePointBuyBounds } from '../lib/antiCheat.js';
+import {
+  SUB_ATTRIBUTE_META,
+  deriveDetailedFromCore,
+  ensureDetailedStatProgress,
+  syncCoreFromDetailed,
+} from './detailedAttributes.js';
 
 export function getCurrencyScale(nationalityId = 'THA') {
   const country = getCountryById(nationalityId || 'THA');
@@ -17,10 +25,21 @@ export function scaleAmountByCurrency(thbAmount, nationalityId = 'THA', step = 5
 
 export const POSITION_WEIGHTS = {
   ST: { shooting: 0.30, pace: 0.20, physical: 0.16, dribbling: 0.14, composure: 0.12, passing: 0.08, defending: 0.0 },
+  CF: { shooting: 0.24, dribbling: 0.22, passing: 0.18, pace: 0.14, composure: 0.14, physical: 0.08, defending: 0.0 },
+  LF: { shooting: 0.24, pace: 0.24, dribbling: 0.22, passing: 0.12, composure: 0.10, physical: 0.08, defending: 0.0 },
+  RF: { shooting: 0.24, pace: 0.24, dribbling: 0.22, passing: 0.12, composure: 0.10, physical: 0.08, defending: 0.0 },
   LW: { pace: 0.26, dribbling: 0.24, shooting: 0.18, passing: 0.16, composure: 0.10, physical: 0.06, defending: 0.0 },
   RW: { pace: 0.26, dribbling: 0.24, passing: 0.18, shooting: 0.16, composure: 0.10, physical: 0.06, defending: 0.0 },
+  CAM: { passing: 0.26, dribbling: 0.24, composure: 0.18, shooting: 0.16, pace: 0.10, physical: 0.06, defending: 0.0 },
+  LM: { pace: 0.22, passing: 0.22, dribbling: 0.20, physical: 0.14, shooting: 0.10, composure: 0.08, defending: 0.04 },
   CM: { passing: 0.26, dribbling: 0.18, composure: 0.16, physical: 0.14, defending: 0.14, pace: 0.06, shooting: 0.06 },
+  RM: { pace: 0.22, passing: 0.22, dribbling: 0.20, physical: 0.14, shooting: 0.10, composure: 0.08, defending: 0.04 },
+  CDM: { defending: 0.26, physical: 0.20, passing: 0.20, composure: 0.16, dribbling: 0.10, pace: 0.08, shooting: 0.0 },
+  LWB: { pace: 0.22, defending: 0.22, physical: 0.18, passing: 0.18, dribbling: 0.12, composure: 0.08, shooting: 0.0 },
+  RWB: { pace: 0.22, defending: 0.22, physical: 0.18, passing: 0.18, dribbling: 0.12, composure: 0.08, shooting: 0.0 },
+  LB: { defending: 0.28, pace: 0.22, physical: 0.18, passing: 0.14, composure: 0.10, dribbling: 0.08, shooting: 0.0 },
   CB: { defending: 0.32, physical: 0.26, composure: 0.16, pace: 0.14, passing: 0.12, dribbling: 0.0, shooting: 0.0 },
+  RB: { defending: 0.28, pace: 0.22, physical: 0.18, passing: 0.14, composure: 0.10, dribbling: 0.08, shooting: 0.0 },
   GK: { defending: 0.40, composure: 0.26, physical: 0.18, passing: 0.12, pace: 0.04, dribbling: 0.0, shooting: 0.0 },
 };
 
@@ -87,10 +106,21 @@ export const POINT_BUY_BUDGET = 40;
 export function getPositionPointBuyBase(position) {
   const bases = {
     ST: { pace: 46, shooting: 48, passing: 40, dribbling: 44, defending: 30, physical: 44, determination: 46, composure: 44 },
+    CF: { pace: 45, shooting: 46, passing: 44, dribbling: 47, defending: 32, physical: 42, determination: 46, composure: 46 },
+    LF: { pace: 48, shooting: 46, passing: 42, dribbling: 47, defending: 30, physical: 41, determination: 46, composure: 44 },
+    RF: { pace: 48, shooting: 46, passing: 42, dribbling: 47, defending: 30, physical: 41, determination: 46, composure: 44 },
     LW: { pace: 50, shooting: 44, passing: 42, dribbling: 48, defending: 30, physical: 40, determination: 46, composure: 42 },
     RW: { pace: 50, shooting: 44, passing: 44, dribbling: 48, defending: 30, physical: 40, determination: 46, composure: 42 },
+    CAM: { pace: 43, shooting: 43, passing: 49, dribbling: 48, defending: 34, physical: 40, determination: 46, composure: 47 },
+    LM: { pace: 47, shooting: 40, passing: 46, dribbling: 46, defending: 38, physical: 43, determination: 46, composure: 43 },
     CM: { pace: 43, shooting: 40, passing: 48, dribbling: 45, defending: 42, physical: 44, determination: 46, composure: 46 },
+    RM: { pace: 47, shooting: 40, passing: 46, dribbling: 46, defending: 38, physical: 43, determination: 46, composure: 43 },
+    CDM: { pace: 41, shooting: 35, passing: 46, dribbling: 42, defending: 48, physical: 48, determination: 47, composure: 46 },
+    LWB: { pace: 47, shooting: 35, passing: 44, dribbling: 43, defending: 45, physical: 46, determination: 46, composure: 43 },
+    RWB: { pace: 47, shooting: 35, passing: 44, dribbling: 43, defending: 45, physical: 46, determination: 46, composure: 43 },
+    LB: { pace: 46, shooting: 33, passing: 42, dribbling: 40, defending: 48, physical: 46, determination: 46, composure: 44 },
     CB: { pace: 42, shooting: 30, passing: 40, dribbling: 34, defending: 50, physical: 49, determination: 46, composure: 45 },
+    RB: { pace: 46, shooting: 33, passing: 42, dribbling: 40, defending: 48, physical: 46, determination: 46, composure: 44 },
     GK: { pace: 36, shooting: 30, passing: 41, dribbling: 32, defending: 50, physical: 46, determination: 46, composure: 48 },
   };
   return { ...(bases[position] || bases.CM) };
@@ -140,6 +170,50 @@ export function generatePointBuyAttributes(position, budget = POINT_BUY_BUDGET) 
   return attrs;
 }
 
+export function getPositionDetailedPointBuyBase(position) {
+  const coreBase = getPositionPointBuyBase(position);
+  const derived = deriveDetailedFromCore(coreBase, position);
+  const clamped = {};
+  for (const key of Object.keys(derived)) {
+    clamped[key] = clamp(derived[key], POINT_BUY_MIN_STAT, POINT_BUY_MAX_STAT);
+  }
+  return clamped;
+}
+
+export function generateDetailedPointBuyAttributes(position, budget = POINT_BUY_BUDGET * 3) {
+  const attrs = getPositionDetailedPointBuyBase(position);
+  const weights = POSITION_WEIGHTS[position] || POSITION_WEIGHTS.CM;
+  const keys = Object.keys(attrs);
+  let remaining = Math.max(0, Math.round(budget));
+
+  while (remaining > 0) {
+    const eligible = keys.filter((k) => attrs[k] < POINT_BUY_MAX_STAT);
+    if (eligible.length === 0) break;
+
+    const totalWeight = eligible.reduce((sum, k) => {
+      const parent = SUB_ATTRIBUTE_META[k]?.parent;
+      const w = (weights[parent] || 0.05) + (parent === 'determination' ? 0.06 : 0.02);
+      return sum + w;
+    }, 0);
+
+    let r = Math.random() * totalWeight;
+    let chosen = eligible[0];
+    for (const k of eligible) {
+      const parent = SUB_ATTRIBUTE_META[k]?.parent;
+      r -= (weights[parent] || 0.05) + (parent === 'determination' ? 0.06 : 0.02);
+      if (r <= 0) {
+        chosen = k;
+        break;
+      }
+    }
+
+    attrs[chosen] += 1;
+    remaining -= 1;
+  }
+
+  return attrs;
+}
+
 export function createNewPlayer({
   name,
   position,
@@ -150,9 +224,25 @@ export function createNewPlayer({
   favorite_clubs = [],
   difficulty = 'REALISTIC',
   attributes = null,
+  detailed_attributes = null,
+  avatar = null,
 }) {
   const moneyCountryId = region_country_id || nationality_id || 'ENG';
-  const finalAttrs = attributes || generatePointBuyAttributes(position);
+  const diffCfg = getDifficultyConfig(difficulty);
+  const maxDetailedBudget = (diffCfg.pointBuyBudget || POINT_BUY_BUDGET) * 3;
+  const baseDetailed = getPositionDetailedPointBuyBase(position);
+  const rawDetailed =
+    detailed_attributes ||
+    deriveDetailedFromCore(attributes || generatePointBuyAttributes(position, diffCfg.pointBuyBudget || POINT_BUY_BUDGET), position);
+  const finalDetailed = enforcePointBuyBounds(
+    rawDetailed,
+    baseDetailed,
+    maxDetailedBudget,
+    POINT_BUY_MIN_STAT,
+    POINT_BUY_MAX_STAT
+  );
+  const finalAttrs = syncCoreFromDetailed(finalDetailed);
+  const initialDetailedProgress = ensureDetailedStatProgress({});
 
   return {
     name: name.trim(),
@@ -162,7 +252,10 @@ export function createNewPlayer({
     preferred_foot,
     family_background,
     difficulty,
+    avatar,
     favorite_clubs: Array.isArray(favorite_clubs) ? favorite_clubs.slice(0, 3) : [],
+    detailed_attributes: finalDetailed,
+    detailed_stat_progress: initialDetailedProgress,
 
     // Status
     club_id: null,

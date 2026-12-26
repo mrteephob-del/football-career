@@ -48,13 +48,7 @@ export default function EndOfSeason() {
         >
           <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-white/15">
-              {isPromoted ? (
-                <Sparkles className="w-3.5 h-3.5" />
-              ) : isReleased ? (
-                <ShieldAlert className="w-3.5 h-3.5" />
-              ) : (
-                <Award className="w-3.5 h-3.5" />
-              )}
+              {isPromoted ? null : isReleased ? null : null}
               สรุปฤดูกาล {seasonSummary.seasonLabel || `S${seasonSummary.seasonNumber}`} • {seasonSummary.endDateFormatted || ''}
             </span>
             <OvrBadge ovr={seasonSummary.ovr} size="md" />
@@ -78,7 +72,7 @@ export default function EndOfSeason() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3.5">
                 <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                  <Globe className="w-6 h-6" />
+                  
                 </div>
                 <div>
                   <p className="text-xs font-extrabold uppercase tracking-wider text-amber-700">
@@ -103,7 +97,7 @@ export default function EndOfSeason() {
                   onClick={enterWorldCup}
                   className="inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm px-5 py-3.5 rounded-2xl shadow-sm transition-colors cursor-pointer shrink-0"
                 >
-                  <Trophy className="w-4 h-4" />
+                  
                   <span>เข้าสู่ศึกฟุตบอลโลก {seasonSummary.endYear}!</span>
                 </button>
               )}
@@ -147,7 +141,7 @@ export default function EndOfSeason() {
         <section className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-amber-500" />
+              
               <h2 className="text-base font-extrabold text-slate-900">
                 รางวัลสโมสร & รางวัลส่วนตัวประจำฤดูกาล
               </h2>
@@ -176,7 +170,7 @@ export default function EndOfSeason() {
                       key={award.id}
                       className="rounded-2xl bg-amber-50/70 border border-amber-200 p-3.5 flex items-start gap-3"
                     >
-                      <Trophy className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                      
                       <div>
                         <p className="text-xs font-extrabold text-slate-900">{award.title}</p>
                         <p className="text-[11px] text-slate-600 mt-0.5">{award.detail}</p>
@@ -199,7 +193,7 @@ export default function EndOfSeason() {
                       key={award.id}
                       className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-3.5 flex items-start gap-3"
                     >
-                      <Medal className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                      
                       <div>
                         <p className="text-xs font-extrabold text-slate-900">{award.title}</p>
                         <p className="text-[11px] text-slate-600 mt-0.5">{award.detail}</p>
@@ -216,7 +210,7 @@ export default function EndOfSeason() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs">
             <div className="flex items-center gap-2 mb-4">
-              <Flame className="w-4 h-4 text-emerald-600" />
+              
               <h2 className="text-sm font-extrabold text-slate-900">
                 สรุปดาวซัลโว — {currentLeague?.name}
               </h2>
@@ -225,7 +219,7 @@ export default function EndOfSeason() {
             {seasonSummary.goldenBootWinner && (
               <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 mb-3 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <Trophy className="w-5 h-5 text-amber-600 shrink-0" />
+                  
                   <div>
                     <p className="text-[11px] font-bold text-amber-700">ดาวซัลโวประจำฤดูกาล</p>
                     <p className="text-sm font-extrabold text-slate-900">
@@ -260,7 +254,7 @@ export default function EndOfSeason() {
           <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 mb-4">
-                <TrendingUp className="w-4 h-4 text-emerald-600" />
+                
                 <h2 className="text-sm font-extrabold text-slate-900">
                   ก้าวต่อไปในฤดูกาลที่ {seasonSummary.seasonNumber + 1}
                 </h2>
@@ -304,7 +298,7 @@ export default function EndOfSeason() {
                   onClick={enterWorldCup}
                   className="w-full inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm py-3.5 px-5 rounded-xl shadow-sm transition-all cursor-pointer"
                 >
-                  <Trophy className="w-4 h-4" />
+                  
                   <span>ลงแข่งฟุตบอลโลก {seasonSummary.endYear} ก่อนเริ่มฤดูกาลใหม่</span>
                 </button>
               )}

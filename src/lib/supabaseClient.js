@@ -3,6 +3,8 @@ import { calculateOVR } from '../engine/playerEngine';
 import { calculateNetWorth } from '../engine/lifestyleEngine';
 import { ensureTrophies } from '../engine/awardsEngine';
 import { ensureInternationalState } from '../engine/worldCupEngine';
+import { getActiveDatabase } from '../data/databaseLoader';
+import { normalizeAmountToEur, signSaveState } from './antiCheat';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
 const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '';
@@ -24,15 +26,28 @@ export const supabase = isSupabaseConfigured
  */
 function summarizeTrophies(player) {
   const t = ensureTrophies(player);
-  const clubList = Array.isArray(t.clubTrophies) ? t.clubTrophies : [];
-  const individualList = Array.isArray(t.individualAwards) ? t.individualAwards : [];
-  const intlList = Array.isArray(t.internationalTrophies) ? t.internationalTrophies : [];
+  const clubList = [
+    ...(Array.isArray(t.club) ? t.club : []),
+    ...(Array.isArray(t.clubTrophies) ? t.clubTrophies : []),
+  ];
+  const individualList = [
+    ...(Array.isArray(t.individual) ? t.individual : []),
+    ...(Array.isArray(t.individualAwards) ? t.individualAwards : []),
+  ];
+  const intlList = [
+    ...(Array.isArray(t.international) ? t.international : []),
+    ...(Array.isArray(t.internationalTrophies) ? t.internationalTrophies : []),
+  ];
 
   const ballonDorCount = individualList.filter(
-    (a) => a.id === 'BALLON_DOR' || String(a.name || '').toLowerCase().includes('ballon')
+    (a) =>
+      a.id === 'BALLON_DOR' ||
+      String(a.title || a.name || '').toLowerCase().includes('ballon')
   ).length;
   const worldCupWins = intlList.filter(
-    (a) => a.id === 'WORLD_CUP_CHAMPION' || String(a.name || '').includes('แชมป์ฟุตบอลโลก')
+    (a) =>
+      a.id === 'WORLD_CUP_CHAMPION' ||
+      String(a.title || a.name || '').includes('แชมป์ฟุตบอลโลก')
   ).length;
 
   return {
@@ -63,8 +78,11 @@ export async function syncCareerToServer({
   const ovr = calculateOVR(player.attributes, player.position);
   const countryId = currentCountry?.id || player.nationality_id || 'ENG';
   const netWorthObj = calculateNetWorth(player, countryId);
+  const normalizedNetWorthEur = normalizeAmountToEur(netWorthObj.totalNetWorth, countryId);
   const trophySummary = summarizeTrophies(player);
   const intl = ensureInternationalState(player);
+  const isModdedSave = Boolean(state.isModded || getActiveDatabase()?.isCustom);
+  const signedState = signSaveState({ ...state, isModded: isModdedSave });
 
   const profileRow = {
     user_id: userId,
@@ -72,10 +90,10 @@ export async function syncCareerToServer({
     nationality_id: player.nationality_id || 'THA',
     position: player.position || 'ST',
     difficulty: player.difficulty || 'REALISTIC',
-    age: Math.max(15, Math.min(55, Number(player.age) || 16)),
+    age: Math.max(15, Math.min(45, Number(player.age) || 16)),
     season: Math.max(1, Number(state.season) || 1),
     week: Math.max(1, Number(state.week) || 1),
-    ovr: Math.max(1, Math.min(99, Number(ovr) || 50)),
+    ovr: Math.max(35, Math.min(99, Number(ovr) || 50)),
     club_id: currentClub?.id || player.club_id || null,
     club_name: currentClub?.name || 'ไร้สังกัด (Free Agent)',
     league_id: currentLeague?.id || state.leagueId || null,
@@ -86,8 +104,8 @@ export async function syncCareerToServer({
     career_assists: Math.max(0, Number(player.career_stats?.assists) || 0),
     followers: Math.max(0, Math.round(Number(player.followers) || 250)),
     reputation: Math.max(0, Math.min(100, Math.round(Number(player.reputation) || 12))),
-    net_worth: Math.max(0, Math.round(Number(netWorthObj.totalNetWorth) || 0)),
-    currency_symbol: currencySymbol || '£',
+    net_worth: normalizedNetWorthEur,
+    currency_symbol: '€',
     total_trophies: trophySummary.totalTrophies,
     ballon_dor_count: trophySummary.ballonDorCount,
     world_cup_wins: trophySummary.worldCupWins,
@@ -102,12 +120,16 @@ export async function syncCareerToServer({
     },
   };
 
-  const [profileRes, saveRes] = await Promise.all([
-    supabase.from('career_profiles').upsert(profileRow, { onConflict: 'user_id' }),
-    supabase
-      .from('career_saves')
-      .upsert({ user_id: userId, save_state: state }, { onConflict: 'user_id' }),
-  ]);
+  // Custom Data Pack / Modded saves only sync private Cloud Save, NEVER Global Leaderboard
+  const savePromise = supabase
+    .from('career_saves')
+    .upsert({ user_id: userId, save_state: signedState }, { onConflict: 'user_id' });
+
+  const profilePromise = isModdedSave
+    ? Promise.resolve({ error: null })
+    : supabase.from('career_profiles').upsert(profileRow, { onConflict: 'user_id' });
+
+  const [profileRes, saveRes] = await Promise.all([profilePromise, savePromise]);
 
   if (profileRes.error || saveRes.error) {
     return {
@@ -116,7 +138,11 @@ export async function syncCareerToServer({
     };
   }
 
-  return { ok: true, syncedAt: new Date().toISOString() };
+  return {
+    ok: true,
+    leaderboardSkipped: isModdedSave,
+    syncedAt: new Date().toISOString(),
+  };
 }
 
 /**

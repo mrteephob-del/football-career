@@ -42,7 +42,9 @@ export default function WorldCupTournament() {
 
   const isComplete = wc.stage === 'COMPLETE';
   const stageTitles = {
-    GROUP: `รอบแบ่งกลุ่ม — นัดที่ ${wc.groupMatchIndex + 1} / 3`,
+    INTER_PLAYOFF: 'รอบเพลย์ออฟข้ามทวีป (Inter-Confederation Play-Off)',
+    GROUP: `รอบแบ่งกลุ่ม (48 ทีม) — นัดที่ ${wc.groupMatchIndex + 1} / 3`,
+    R32: 'รอบ 32 ทีมสุดท้าย (Round of 32)',
     R16: 'รอบ 16 ทีมสุดท้าย (Round of 16)',
     QF: 'รอบ 8 ทีมสุดท้าย (Quarter-Final)',
     SF: 'รอบรองชนะเลิศ (Semi-Final)',
@@ -61,8 +63,7 @@ export default function WorldCupTournament() {
         <section className="rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 text-white p-6 sm:p-8 shadow-md">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30">
-              <Trophy className="w-3.5 h-3.5" />
-              FIFA World Cup {wc.year} • มิถุนายน {wc.year}
+              FIFA World Cup {wc.year} (48 ทีม) • มิถุนายน {wc.year}
             </span>
             <span className="text-xs text-emerald-200 font-semibold">
               เจ้าภาพ: {wc.host}
@@ -145,7 +146,7 @@ export default function WorldCupTournament() {
                     >
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-slate-100 group-hover:bg-emerald-600 group-hover:text-white text-slate-700 flex items-center justify-center transition-colors shrink-0">
-                          <Icon className="w-5 h-5" />
+                          
                         </div>
                         <div>
                           <p className="text-sm font-extrabold text-slate-900">{ap.title}</p>
@@ -162,7 +163,7 @@ export default function WorldCupTournament() {
             {/* Group Table */}
             <section className="lg:col-span-5 bg-white rounded-3xl border border-slate-200/80 p-5 shadow-2xs">
               <div className="flex items-center gap-2 mb-3">
-                <Globe className="w-4 h-4 text-emerald-600" />
+                
                 <h3 className="text-sm font-extrabold text-slate-900">ตารางคะแนนรอบแบ่งกลุ่ม</h3>
               </div>
               <table className="w-full text-xs">
@@ -205,7 +206,7 @@ export default function WorldCupTournament() {
           <section className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-2xs space-y-6">
             <div className="text-center space-y-2">
               <div className="w-16 h-16 rounded-2xl bg-amber-100 text-amber-600 mx-auto flex items-center justify-center">
-                <Trophy className="w-9 h-9" />
+                
               </div>
               <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
                 สรุปผลงานฟุตบอลโลก {wc.year}
@@ -224,12 +225,12 @@ export default function WorldCupTournament() {
             {wc.awards.length > 0 && (
               <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 space-y-2">
                 <p className="text-xs font-extrabold text-amber-800 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4" />
+                  
                   รางวัลเกียรติยศฟุตบอลโลกที่ได้รับ!
                 </p>
                 {wc.awards.map((award) => (
                   <div key={award.id} className="flex items-start gap-2.5 bg-white rounded-xl p-3 border border-amber-200/70">
-                    <Award className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                    
                     <div>
                       <p className="text-xs font-extrabold text-slate-900">{award.title}</p>
                       <p className="text-[11px] text-slate-500">{award.detail}</p>

@@ -1,4 +1,6 @@
 import { GameProvider, useGame } from './context/GameContext';
+import LoginScreen from './components/LoginScreen';
+import SaveSlotScreen from './components/SaveSlotScreen';
 import YouthCreation from './components/YouthCreation';
 import ClubTrials from './components/ClubTrials';
 import LayoutShell from './components/LayoutShell';
@@ -13,9 +15,35 @@ import NationalTeamHub from './components/NationalTeamHub';
 import WorldCupTournament from './components/WorldCupTournament';
 import ServerLeaderboardHub from './components/ServerLeaderboardHub';
 import AuthModal from './components/AuthModal';
+import PitchPathLogo from './components/ui/PitchPathLogo';
 
 function CareerRouter() {
-  const { state, activeTab } = useGame();
+  const { state, activeTab, authLoading, appScreen } = useGame();
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen w-full bg-slate-950 text-white flex flex-col items-center justify-center gap-4">
+        <PitchPathLogo size={52} subtitle="LOADING..." darkSurface />
+        <div className="w-7 h-7 rounded-full border-2 border-emerald-400/30 border-t-emerald-400 animate-spin" />
+      </div>
+    );
+  }
+
+  if (appScreen === 'LOGIN') {
+    return (
+      <div key="LOGIN" className="animate-phase-enter">
+        <LoginScreen />
+      </div>
+    );
+  }
+
+  if (appScreen === 'SAVE_SELECT') {
+    return (
+      <div key="SAVE_SELECT" className="animate-phase-enter">
+        <SaveSlotScreen />
+      </div>
+    );
+  }
 
   let content = null;
   switch (state.phase) {

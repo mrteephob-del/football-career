@@ -90,6 +90,7 @@ export default function PitchPathLogo({
   size = 40,
   subtitle = 'FOOTBALL CAREER',
   showWordmark = true,
+  darkSurface = false,
   className = '',
 }) {
   return (
@@ -97,11 +98,19 @@ export default function PitchPathLogo({
       <PitchPathMark size={size} className="drop-shadow-sm" />
       {showWordmark && (
         <div className="leading-none">
-          <p className="font-display font-extrabold text-xl tracking-wide text-slate-900 dark:text-white leading-none">
-            PITCH<span className="text-emerald-500">PATH</span>
+          <p
+            className={`font-display font-extrabold text-xl tracking-wide leading-none ${
+              darkSurface ? 'text-white' : 'text-slate-900'
+            }`}
+          >
+            PITCH<span className="text-emerald-400">PATH</span>
           </p>
           {subtitle && (
-            <p className="text-[10px] font-bold tracking-wider uppercase text-emerald-700 dark:text-emerald-400 mt-0.5">
+            <p
+              className={`text-[10px] font-bold tracking-wider uppercase mt-0.5 ${
+                darkSurface ? 'text-emerald-400/90' : 'text-emerald-700'
+              }`}
+            >
               {subtitle}
             </p>
           )}

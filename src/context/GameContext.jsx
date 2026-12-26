@@ -37,6 +37,8 @@ import {
 import { rollWeeklyDilemma } from '../engine/lifeEventEngine';
 import {
   buyOrMoveHouse,
+  clearPersonalStaffOnLeagueTransfer,
+  convertPlayerFinancesForCountry,
   ensureLifestyleState,
   getLifestyleTier,
   purchaseLifestyleItem,
@@ -60,12 +62,30 @@ import {
   calculateMilestoneFameImpact,
   formatFollowerDelta,
 } from '../engine/fameEngine';
+import { getActiveDatabase } from '../data/databaseLoader';
+import { signSaveState, verifySaveIntegrity } from '../lib/antiCheat';
+import {
+  createContinentalTournament,
+  isClubEligibleForContinentalCup,
+  simulateContinentalCupMatch,
+} from '../engine/continentalCupEngine';
 import {
   ENDORSEMENT_MIN_AGE,
   acceptBrandEndorsement,
   ensureEndorsementState,
   generateBrandOffers,
 } from '../engine/sponsorshipEngine';
+import {
+  playCash,
+  playLevelUp,
+  playTrophyFanfare,
+  playWhistleFullTime,
+} from '../lib/soundEngine';
+import {
+  ensureDetailedAttributes,
+  ensureDetailedStatProgress,
+  syncCoreFromDetailed,
+} from '../engine/detailedAttributes';
 import {
   supabase,
   syncCareerToServer,
@@ -99,6 +119,7 @@ const DEFAULT_STATE = {
   pendingIntlCallUp: null,
   lastIntlMatchResult: null,
   activeWorldCup: null,
+  continentalCup: null,
   transferOffers: [],
   loanOffers: [],
   lastSavedAt: null,
@@ -134,6 +155,9 @@ function migratePlayer(rawPlayer) {
     dilemma_cooldown: rawPlayer.dilemma_cooldown ?? 0,
     last_dilemma_id: rawPlayer.last_dilemma_id ?? null,
     recent_headlines: Array.isArray(rawPlayer.recent_headlines) ? rawPlayer.recent_headlines : [],
+    detailed_attributes: ensureDetailedAttributes(rawPlayer),
+    detailed_stat_progress: ensureDetailedStatProgress(rawPlayer),
+    attributes: syncCoreFromDetailed(ensureDetailedAttributes(rawPlayer)),
     season_stats: {
       matches: 0,
       goals: 0,
@@ -155,8 +179,40 @@ function loadInitialState() {
     if (!parsed || typeof parsed !== 'object' || !parsed.phase) {
       return DEFAULT_STATE;
     }
+
+    // Anti-cheat: verify localStorage integrity signature; reject tampered plaintext edits
+    const integrity = verifySaveIntegrity(parsed);
+    if (!integrity.valid) {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      return DEFAULT_STATE;
+    }
+
+    const wasMidMatch = parsed.phase === 'MATCH' || Boolean(parsed.activeMatchLock);
     const safePhase = parsed.phase === 'MATCH' ? 'DASHBOARD' : parsed.phase;
-    const migratedPlayer = migratePlayer(parsed.player);
+    let migratedPlayer = migratePlayer(parsed.player);
+
+    // Anti-Save-Scum: mid-match reload incurs fair coach trust & morale penalty
+    let extraNews = [];
+    if (wasMidMatch && migratedPlayer) {
+      migratedPlayer = {
+        ...migratedPlayer,
+        coach_trust: clamp((migratedPlayer.coach_trust ?? 50) - 4, 0, 100),
+        morale: clamp((migratedPlayer.morale ?? 70) - 6, 0, 100),
+      };
+      extraNews = [
+        {
+          id: Date.now(),
+          week: parsed.week || 1,
+          season: parsed.season || 1,
+          type: 'WARNING',
+          text: 'ตรวจพบการรีเฟรชกลางแมตช์ (Anti-Save-Scum): ความเชื่อใจโค้ช -4, ขวัญกำลังใจ -6',
+        },
+      ];
+    }
 
     const needsOfferMigration =
       (!Array.isArray(parsed.transferOffers) || !Array.isArray(parsed.loanOffers)) &&
@@ -175,6 +231,8 @@ function loadInitialState() {
       ...parsed,
       player: migratedPlayer,
       phase: safePhase,
+      activeMatchLock: null,
+      newsFeed: [...extraNews, ...(Array.isArray(parsed.newsFeed) ? parsed.newsFeed : [])].slice(0, 20),
       pendingDilemma: parsed.pendingDilemma ?? null,
       transferOffers: Array.isArray(parsed.transferOffers)
         ? parsed.transferOffers
@@ -191,11 +249,19 @@ function loadInitialState() {
 const GameContext = createContext(null);
 
 export function GameProvider({ children }) {
-  const [state, setState] = useState(loadInitialState);
+  const [state, setState] = useState(DEFAULT_STATE);
   const [activeTab, setActiveTab] = useState('HOME');
   const [dbVersion, setDbVersion] = useState(0);
   const [inspectedClubId, setInspectedClubId] = useState(null);
   const [authUser, setAuthUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(Boolean(supabase));
+  const [sessionMode, setSessionMode] = useState(null); // null | 'GOOGLE' | 'GUEST'
+  const [appScreen, setAppScreen] = useState('LOGIN'); // 'LOGIN' | 'SAVE_SELECT' | 'GAME'
+  const [cloudSlotData, setCloudSlotData] = useState({
+    loading: false,
+    saveState: null,
+    updatedAt: null,
+  });
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [cloudSyncStatus, setCloudSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'synced' | 'error'
   const [lastCloudSyncedAt, setLastCloudSyncedAt] = useState(null);
@@ -208,21 +274,71 @@ export function GameProvider({ children }) {
     setInspectedClubId(null);
   }, []);
 
+  const fetchCloudSlot = useCallback(async (uid) => {
+    if (!uid) {
+      setCloudSlotData({ loading: false, saveState: null, updatedAt: null });
+      return;
+    }
+    setCloudSlotData((prev) => ({ ...prev, loading: true }));
+    try {
+      const res = await loadCloudSave(uid);
+      if (res.ok && res.saveState?.player) {
+        setCloudSlotData({
+          loading: false,
+          saveState: res.saveState,
+          updatedAt: res.updatedAt || res.saveState.lastSavedAt || null,
+        });
+        return;
+      }
+      // Fallback to local save cache only for authenticated Google user if Cloud slot is empty
+      const localFallback = loadInitialState();
+      if (localFallback?.player) {
+        setCloudSlotData({
+          loading: false,
+          saveState: localFallback,
+          updatedAt: localFallback.lastSavedAt || null,
+        });
+        return;
+      }
+      setCloudSlotData({ loading: false, saveState: null, updatedAt: null });
+    } catch {
+      setCloudSlotData({ loading: false, saveState: null, updatedAt: null });
+    }
+  }, []);
+
   // Subscribe to Supabase Auth session
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthLoading(false);
+      return;
+    }
     let active = true;
     supabase.auth.getSession().then(({ data }) => {
-      if (active) setAuthUser(data?.session?.user || null);
+      if (!active) return;
+      const user = data?.session?.user || null;
+      setAuthUser(user);
+      if (user) {
+        setSessionMode('GOOGLE');
+        setAppScreen((prev) => (prev === 'LOGIN' ? 'SAVE_SELECT' : prev));
+        fetchCloudSlot(user.id);
+      }
+      setAuthLoading(false);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active) setAuthUser(session?.user || null);
+      if (!active) return;
+      const user = session?.user || null;
+      setAuthUser(user);
+      if (user) {
+        setSessionMode('GOOGLE');
+        setAppScreen((prev) => (prev === 'LOGIN' ? 'SAVE_SELECT' : prev));
+        fetchCloudSlot(user.id);
+      }
     });
     return () => {
       active = false;
       sub?.subscription?.unsubscribe?.();
     };
-  }, []);
+  }, [fetchCloudSlot]);
   const [theme, setTheme] = useState(() => {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
@@ -259,16 +375,23 @@ export function GameProvider({ children }) {
     return unsub;
   }, []);
 
+  // Only persist save to localStorage when signed in with Google (Guest mode NEVER saves)
   useEffect(() => {
+    if (sessionMode !== 'GOOGLE' || !authUser?.id) return;
     try {
       if (state.player) {
-        const toSave = { ...state, lastSavedAt: new Date().toISOString() };
+        const isModded = Boolean(state.isModded || getActiveDatabase()?.isCustom);
+        const toSave = signSaveState({
+          ...state,
+          isModded,
+          lastSavedAt: new Date().toISOString(),
+        });
         localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
       }
     } catch {
       // Ignore storage quota issues silently
     }
-  }, [state]);
+  }, [state, sessionMode, authUser?.id]);
 
   const currentClub = useMemo(
     () =>
@@ -311,6 +434,40 @@ export function GameProvider({ children }) {
     return getPlayerFixtureForWeek(state.schedule, state.week, state.player.club_id);
   }, [state.schedule, state.week, state.player?.club_id, dbVersion]);
 
+  // Auto-seed Continental Cup (e.g. UCL) if player is already at an eligible Div 1 powerhouse club
+  useEffect(() => {
+    if (
+      state.phase !== 'DASHBOARD' ||
+      !state.player ||
+      !currentClub ||
+      !currentLeague ||
+      state.continentalCup?.season === state.season
+    ) {
+      return;
+    }
+    if (isClubEligibleForContinentalCup(currentClub, currentLeague, null)) {
+      const tourney = createContinentalTournament({
+        club: currentClub,
+        league: currentLeague,
+        season: state.season,
+        seasonLabel: gameDate.seasonLabel,
+      });
+      if (tourney) {
+        setState((prev) =>
+          prev.continentalCup?.season === prev.season ? prev : { ...prev, continentalCup: tourney }
+        );
+      }
+    }
+  }, [state.phase, state.season, state.continentalCup?.season, currentClub?.id, currentLeague?.id, gameDate.seasonLabel]);
+
+  const continentalCupReadyRound = useMemo(() => {
+    const cup = state.continentalCup;
+    if (!cup || cup.status !== 'ACTIVE') return null;
+    const round = cup.rounds?.[cup.currentRoundIndex];
+    if (!round || round.played) return null;
+    return state.week >= round.unlockWeek ? round : null;
+  }, [state.continentalCup, state.week]);
+
   const createPlayer = useCallback((formData) => {
     const regionRoll = rollRandomRegionAndTrials();
     const player = createNewPlayer({
@@ -346,7 +503,22 @@ export function GameProvider({ children }) {
     setActiveTab('HOME');
   }, []);
 
+  const updatePlayerAvatar = useCallback((nextAvatar) => {
+    setState((prev) => {
+      if (!prev.player) return prev;
+      return {
+        ...prev,
+        player: {
+          ...prev.player,
+          avatar: nextAvatar,
+        },
+        lastSavedAt: new Date().toISOString(),
+      };
+    });
+  }, []);
+
   const signTrialContract = useCallback((club, trialResult) => {
+    playTrophyFanfare();
     setState((prev) => {
       if (!prev.player) return prev;
       const leagueId = club.league_id;
@@ -437,14 +609,15 @@ export function GameProvider({ children }) {
   /**
    * Executes a weekly activity using `processWeeklyActivity(player, club, activityType, focusStat, intensity)`
    */
-  const performActivity = useCallback(({ activityType, focusStat = null, intensity = 'NORMAL' }) => {
+  const performActivity = useCallback(({ activityType, focusStat = null, intensity = 'NORMAL', drillId = null }) => {
+    playLevelUp();
     let resultRef = null;
     setState((prev) => {
       if (!prev.player || prev.weeklyActionsTaken.length >= 2) {
         return prev;
       }
       const club = getClubById(prev.player.club_id);
-      const outcome = processWeeklyActivity(prev.player, club, activityType, focusStat, intensity);
+      const outcome = processWeeklyActivity(prev.player, club, activityType, focusStat, intensity, drillId);
       resultRef = outcome;
 
       if (!outcome.success) return prev;
@@ -458,7 +631,11 @@ export function GameProvider({ children }) {
       };
 
       const actionTag =
-        activityType === 'TRAIN' ? `TRAIN_${focusStat}_${intensity}` : activityType;
+        activityType === 'TRAIN'
+          ? drillId
+            ? `DRILL_${drillId}_${intensity}`
+            : `TRAIN_${focusStat}_${intensity}`
+          : activityType;
 
       return {
         ...prev,
@@ -607,6 +784,11 @@ export function GameProvider({ children }) {
         return {
           ...prev,
           phase: 'MATCH',
+          activeMatchLock: {
+            season: prev.season,
+            week: prev.week,
+            round: fixture.round,
+          },
         };
       }
 
@@ -691,6 +873,7 @@ export function GameProvider({ children }) {
       keyMomentsFail = 0,
       played,
       isStarter,
+      minutesPlayed = null,
       fixture,
       yellowCards = 0,
       redCard = false,
@@ -722,6 +905,17 @@ export function GameProvider({ children }) {
         // Track cumulative season yellow cards (every 5th yellow triggers +1 match suspension)
         const prevYellows = matchOutcome.updatedPlayer.season_stats?.yellow_cards ?? 0;
         const addedYellows = played ? yellowCards : 0;
+        const addedReds = played && redCard ? 1 : 0;
+        const addedMinutes = played ? (minutesPlayed ?? (isStarter ? 90 : 30)) : 0;
+        const addedStarts = played && isStarter ? 1 : 0;
+        const addedSubs = played && !isStarter ? 1 : 0;
+        const addedWin = played && matchOutcome.result === 'WIN' ? 1 : 0;
+        const addedDraw = played && matchOutcome.result === 'DRAW' ? 1 : 0;
+        const addedLoss = played && matchOutcome.result === 'LOSS' ? 1 : 0;
+        const addedKmOk = played ? keyMomentsSuccess : 0;
+        const addedKmTotal = played ? keyMomentsSuccess + keyMomentsFail : 0;
+        const matchRatingVal = played ? (matchOutcome.matchRating ?? 6.5) : 0;
+
         const nextYellows = prevYellows + addedYellows;
         const yellowBanTriggered =
           played && Math.floor(nextYellows / 5) > Math.floor(prevYellows / 5);
@@ -731,12 +925,51 @@ export function GameProvider({ children }) {
         const newlyEarnedSuspensions =
           (played ? matchOutcome.suspendedWeeks || 0 : 0) + yellowSuspensionWeeks;
 
-        // Apply yellow card tally and post-match Mixed Zone interview deltas
+        const prevSeasonStats = matchOutcome.updatedPlayer.season_stats || {};
+        const prevCareerStats = matchOutcome.updatedPlayer.career_stats || {};
+        const nextCareerMatches = prevCareerStats.matches || 0;
+        const nextCareerRatingSum = Number(
+          ((prevCareerStats.rating_sum || 0) + matchRatingVal).toFixed(2)
+        );
+        const nextCareerRatedMatches =
+          (prevCareerStats.rated_matches || 0) + (played ? 1 : 0);
+
+        // Apply complete match statistics (minutes, cards, starts/subs, W/D/L, career rating)
         let playerAfterMatch = {
           ...matchOutcome.updatedPlayer,
           season_stats: {
-            ...matchOutcome.updatedPlayer.season_stats,
+            ...prevSeasonStats,
             yellow_cards: nextYellows,
+            red_cards: (prevSeasonStats.red_cards || 0) + addedReds,
+            minutes_played: (prevSeasonStats.minutes_played || 0) + addedMinutes,
+            starts: (prevSeasonStats.starts || 0) + addedStarts,
+            sub_appearances: (prevSeasonStats.sub_appearances || 0) + addedSubs,
+            wins: (prevSeasonStats.wins || 0) + addedWin,
+            draws: (prevSeasonStats.draws || 0) + addedDraw,
+            losses: (prevSeasonStats.losses || 0) + addedLoss,
+            key_moments_success: (prevSeasonStats.key_moments_success || 0) + addedKmOk,
+            key_moments_total: (prevSeasonStats.key_moments_total || 0) + addedKmTotal,
+          },
+          career_stats: {
+            ...prevCareerStats,
+            yellow_cards: (prevCareerStats.yellow_cards || 0) + addedYellows,
+            red_cards: (prevCareerStats.red_cards || 0) + addedReds,
+            minutes_played: (prevCareerStats.minutes_played || 0) + addedMinutes,
+            starts: (prevCareerStats.starts || 0) + addedStarts,
+            sub_appearances: (prevCareerStats.sub_appearances || 0) + addedSubs,
+            wins: (prevCareerStats.wins || 0) + addedWin,
+            draws: (prevCareerStats.draws || 0) + addedDraw,
+            losses: (prevCareerStats.losses || 0) + addedLoss,
+            key_moments_success: (prevCareerStats.key_moments_success || 0) + addedKmOk,
+            key_moments_total: (prevCareerStats.key_moments_total || 0) + addedKmTotal,
+            rating_sum: nextCareerRatingSum,
+            rated_matches: nextCareerRatedMatches,
+            avg_rating:
+              nextCareerRatedMatches > 0
+                ? Number((nextCareerRatingSum / nextCareerRatedMatches).toFixed(2))
+                : nextCareerMatches > 0
+                  ? prevCareerStats.avg_rating || 0
+                  : 0,
           },
         };
 
@@ -1007,6 +1240,7 @@ export function GameProvider({ children }) {
             pendingDilemma: null,
             transferOffers: [],
             loanOffers: [],
+            activeMatchLock: null,
             lastMatchSummary: summary,
             seasonSummary: evaluation,
             newsFeed: [...matchNews, ...prev.newsFeed].slice(0, 20),
@@ -1041,6 +1275,7 @@ export function GameProvider({ children }) {
           pendingIntlCallUp: nextIntlCallUp,
           transferOffers,
           loanOffers,
+          activeMatchLock: null,
           lastMatchSummary: summary,
           newsFeed: [...matchNews, ...prev.newsFeed].slice(0, 20),
           lastSavedAt: new Date().toISOString(),
@@ -1132,6 +1367,7 @@ export function GameProvider({ children }) {
   }, []);
 
   const signContractDeal = useCallback((newContract) => {
+    playTrophyFanfare();
     setState((prev) => {
       if (!prev.player || !newContract) return prev;
       const bonus = Math.max(0, Math.round(newContract.signing_bonus || 0));
@@ -1183,6 +1419,7 @@ export function GameProvider({ children }) {
   }, []);
 
   const acceptTransferOffer = useCallback((offer) => {
+    playTrophyFanfare();
     setState((prev) => {
       if (!prev.player || !offer?.club_id) return prev;
       const targetClub = getClubById(offer.club_id) || offer.club;
@@ -1201,8 +1438,12 @@ export function GameProvider({ children }) {
         }).catch(() => {});
       }
 
+      const prevLeague = getLeagueById(prev.leagueId);
+      const prevCountryId =
+        prevLeague?.country_id || prev.trialRegion?.countryId || prev.player.nationality_id || 'THA';
       const nextLeagueId = offer.league_id || targetClub.league_id;
       const nextLeague = getLeagueById(nextLeagueId);
+      const nextCountryId = nextLeague?.country_id || targetClub.country_id || prevCountryId;
       const isSeniorLeague = nextLeague ? nextLeague.type === 'SENIOR' : nextLeagueId === 'THA_SENIOR_1';
       const nextSquadRole =
         offer.targetSquadRole ||
@@ -1210,17 +1451,25 @@ export function GameProvider({ children }) {
       const signingBonus = Math.max(0, Math.round(offer.contract?.signing_bonus || 0));
       const statusBaseline =
         SQUAD_STATUS_META[offer.contract?.squad_status]?.trustBaseline ?? 56;
-      const sym =
-        getCountryById(nextLeague?.country_id || prev.player.nationality_id || 'THA')
-          ?.currency_symbol || '฿';
+      const sym = getCountryById(nextCountryId)?.currency_symbol || '฿';
 
       const transferFame = calculateMilestoneFameImpact(prev.player, 'TRANSFER', {
         clubRep: targetClub.reputation,
         isFavoriteClub: offer.isFavoriteClub,
       });
 
+      const leagueChanged = nextLeagueId !== prev.leagueId;
+      const fxRes = convertPlayerFinancesForCountry(prev.player, prevCountryId, nextCountryId);
+      let workingPlayer = fxRes.updatedPlayer;
+      let clearedStaffCount = 0;
+      if (leagueChanged) {
+        const staffRes = clearPersonalStaffOnLeagueTransfer(workingPlayer);
+        workingPlayer = staffRes.updatedPlayer;
+        clearedStaffCount = staffRes.clearedCount;
+      }
+
       const updatedPlayer = {
-        ...prev.player,
+        ...workingPlayer,
         club_id: targetClub.id,
         squad_role: nextSquadRole,
         loan_from_club_id: null,
@@ -1230,15 +1479,14 @@ export function GameProvider({ children }) {
           club_id: targetClub.id,
           is_pro: isSeniorLeague,
         },
-        money: (prev.player.money ?? 0) + signingBonus,
-        followers: Math.max(50, Math.round((prev.player.followers ?? 250) + transferFame.followersDelta)),
-        reputation: clamp((prev.player.reputation ?? 12) + transferFame.reputationDelta, 0, 100),
+        money: (workingPlayer.money ?? 0) + signingBonus,
+        followers: Math.max(50, Math.round((workingPlayer.followers ?? 250) + transferFame.followersDelta)),
+        reputation: clamp((workingPlayer.reputation ?? 12) + transferFame.reputationDelta, 0, 100),
         coach_trust: statusBaseline,
-        morale: clamp((prev.player.morale ?? 70) + (offer.isFavoriteClub ? 14 : 8), 0, 100),
+        morale: clamp((workingPlayer.morale ?? 70) + (offer.isFavoriteClub ? 14 : 8), 0, 100),
         team_chemistry: 55,
       };
 
-      const leagueChanged = nextLeagueId !== prev.leagueId;
       const nextSchedule = leagueChanged ? generateLeagueSchedule(nextLeagueId) : prev.schedule;
       const nextLeagueTable = leagueChanged
         ? initializeLeagueTable(nextLeagueId)
@@ -1246,6 +1494,18 @@ export function GameProvider({ children }) {
       const nextAiScorers = leagueChanged
         ? generateAITopScorers(nextLeagueId, targetClub.id)
         : prev.aiScorers.map((s) => ({ ...s, isPlayerClub: s.club_id === targetClub.id }));
+
+      const extraNotes = [];
+      if (fxRes.converted) {
+        extraNotes.push(
+          `💱 แปลงเงินสดและพอร์ตการลงทุนเป็นสกุล ${sym} อัตโนมัติ (ยอดเงินสดหลังแปลง ${sym}${fxRes.newMoney.toLocaleString('th-TH')})`
+        );
+      }
+      if (clearedStaffCount > 0) {
+        extraNotes.push(
+          `👥 ทีมงานส่วนตัวชุดเดิม (${clearedStaffCount} ตำแหน่ง) สิ้นสุดสัญญาหลังย้ายข้ามลีก — สามารถจ้างทีมงานใหม่ในลีกนี้ได้ทันที`
+        );
+      }
 
       return {
         ...prev,
@@ -1257,6 +1517,13 @@ export function GameProvider({ children }) {
         transferOffers: [],
         loanOffers: [],
         newsFeed: [
+          ...extraNotes.map((txt, idx) => ({
+            id: Date.now() + idx + 1,
+            week: prev.week,
+            season: prev.season,
+            type: 'INFO',
+            text: txt,
+          })),
           {
             id: Date.now(),
             week: prev.week,
@@ -1279,11 +1546,23 @@ export function GameProvider({ children }) {
       const targetClub = getClubById(offer.club_id) || offer.club;
       if (!targetClub) return prev;
 
+      const prevLeague = getLeagueById(prev.leagueId);
+      const prevCountryId =
+        prevLeague?.country_id || prev.trialRegion?.countryId || prev.player.nationality_id || 'THA';
       const nextLeagueId = offer.league_id || targetClub.league_id;
+      const nextLeague = getLeagueById(nextLeagueId);
+      const nextCountryId = nextLeague?.country_id || targetClub.country_id || prevCountryId;
       const parentClubId = offer.parent_club_id || prev.player.club_id;
+      const leagueChanged = nextLeagueId !== prev.leagueId;
+
+      const fxRes = convertPlayerFinancesForCountry(prev.player, prevCountryId, nextCountryId);
+      let workingPlayer = fxRes.updatedPlayer;
+      if (leagueChanged) {
+        workingPlayer = clearPersonalStaffOnLeagueTransfer(workingPlayer).updatedPlayer;
+      }
 
       const updatedPlayer = {
-        ...prev.player,
+        ...workingPlayer,
         loan_from_club_id: parentClubId,
         club_id: targetClub.id,
         squad_role: offer.targetSquadRole || 'FIRST_TEAM',
@@ -1294,11 +1573,10 @@ export function GameProvider({ children }) {
           is_pro: true,
         },
         coach_trust: 62,
-        morale: clamp((prev.player.morale ?? 70) + 6, 0, 100),
+        morale: clamp((workingPlayer.morale ?? 70) + 6, 0, 100),
         team_chemistry: 58,
       };
 
-      const leagueChanged = nextLeagueId !== prev.leagueId;
       const nextSchedule = leagueChanged ? generateLeagueSchedule(nextLeagueId) : prev.schedule;
       const nextLeagueTable = leagueChanged
         ? initializeLeagueTable(nextLeagueId)
@@ -1406,6 +1684,7 @@ export function GameProvider({ children }) {
   }, []);
 
   const selectOrBuyHouse = useCallback((houseId) => {
+    playCash();
     let resRef = { ok: false };
     setState((prev) => {
       if (!prev.player) return prev;
@@ -1446,6 +1725,7 @@ export function GameProvider({ children }) {
   }, []);
 
   const buyShoppingItem = useCallback((itemId) => {
+    playCash();
     let resRef = { ok: false };
     setState((prev) => {
       if (!prev.player) return prev;
@@ -1528,15 +1808,17 @@ export function GameProvider({ children }) {
   }, []);
 
   const buyLifestyleItem = useCallback((itemId) => {
+    playCash();
     let resRef = { ok: false };
     setState((prev) => {
       if (!prev.player) return prev;
+      const activeLeague = getLeagueById(prev.leagueId);
       const leagueCountryId =
-        getLeagueById(prev.leagueId)?.country_id ||
+        activeLeague?.country_id ||
         prev.trialRegion?.countryId ||
         prev.player.nationality_id ||
         'ENG';
-      const outcome = purchaseLifestyleItem(prev.player, itemId, leagueCountryId);
+      const outcome = purchaseLifestyleItem(prev.player, itemId, leagueCountryId, activeLeague);
       resRef = outcome;
       if (!outcome.ok) return prev;
 
@@ -1634,6 +1916,7 @@ export function GameProvider({ children }) {
 
   // ==================== BRAND ENDORSEMENT & ADVERTISING ACTIONS (18+) ====================
   const acceptBrandOffer = useCallback((offerId) => {
+    playCash();
     let resRef = { ok: false, reason: 'ไม่สามารถรับงานโฆษณาได้' };
     setState((prev) => {
       if (!prev.player) return prev;
@@ -1985,12 +2268,26 @@ export function GameProvider({ children }) {
         next.phase === 'TRIALS' && nextTrialRegion ? nextTrialRegion.youthLeagueId : next.leagueId;
 
       const nextClub = next.player.club_id ? getClubById(next.player.club_id) : null;
+      const nextLeagueObj = nextLeagueId ? getLeagueById(nextLeagueId) : null;
+      const prevRank = prev.seasonSummary?.teamRank ?? null;
+      const startDate = getGameDate(next.season, 1);
+      const nextContinentalCup =
+        next.phase === 'DASHBOARD' &&
+        nextClub &&
+        nextLeagueObj &&
+        isClubEligibleForContinentalCup(nextClub, nextLeagueObj, prevRank)
+          ? createContinentalTournament({
+              club: nextClub,
+              league: nextLeagueObj,
+              season: next.season,
+              seasonLabel: startDate.seasonLabel,
+            })
+          : null;
+
       const { transferOffers, loanOffers } =
         next.phase === 'DASHBOARD' && nextClub
           ? generateTransferAndLoanOffers(next.player, nextClub, 1)
           : { transferOffers: [], loanOffers: [] };
-
-      const startDate = getGameDate(next.season, 1);
 
       return {
         ...prev,
@@ -1998,6 +2295,7 @@ export function GameProvider({ children }) {
         leagueId: nextLeagueId,
         trialRegion: nextTrialRegion,
         activeWorldCup: null,
+        continentalCup: nextContinentalCup,
         weeklyActionsTaken: [],
         studiedThisWeek: false,
         lastMatchSummary: null,
@@ -2080,12 +2378,26 @@ export function GameProvider({ children }) {
         next.phase === 'TRIALS' && nextTrialRegion ? nextTrialRegion.youthLeagueId : next.leagueId;
 
       const nextClub = next.player.club_id ? getClubById(next.player.club_id) : null;
+      const nextLeagueObj = nextLeagueId ? getLeagueById(nextLeagueId) : null;
+      const prevRank = prev.seasonSummary?.teamRank ?? null;
+      const startDate = getGameDate(next.season, 1);
+      const nextContinentalCup =
+        next.phase === 'DASHBOARD' &&
+        nextClub &&
+        nextLeagueObj &&
+        isClubEligibleForContinentalCup(nextClub, nextLeagueObj, prevRank)
+          ? createContinentalTournament({
+              club: nextClub,
+              league: nextLeagueObj,
+              season: next.season,
+              seasonLabel: startDate.seasonLabel,
+            })
+          : null;
+
       const { transferOffers, loanOffers } =
         next.phase === 'DASHBOARD' && nextClub
           ? generateTransferAndLoanOffers(next.player, nextClub, 1)
           : { transferOffers: [], loanOffers: [] };
-
-      const startDate = getGameDate(next.season, 1);
 
       return {
         ...prev,
@@ -2093,6 +2405,7 @@ export function GameProvider({ children }) {
         leagueId: nextLeagueId,
         trialRegion: nextTrialRegion,
         activeWorldCup: null,
+        continentalCup: nextContinentalCup,
         weeklyActionsTaken: [],
         studiedThisWeek: false,
         lastMatchSummary: null,
@@ -2121,18 +2434,199 @@ export function GameProvider({ children }) {
     setActiveTab('HOME');
   }, []);
 
+  const playContinentalCupRound = useCallback(
+    (approach = 'BALANCED') => {
+      let resultRef = null;
+      setState((prev) => {
+        if (!prev.player || !prev.continentalCup || prev.continentalCup.status !== 'ACTIVE') {
+          return prev;
+        }
+        const club = prev.player.club_id ? getClubById(prev.player.club_id) : null;
+        const league = club?.league_id ? getLeagueById(club.league_id) : getLeagueById(prev.leagueId);
+        const sim = simulateContinentalCupMatch({
+          tournament: prev.continentalCup,
+          player: prev.player,
+          club,
+          league,
+          approach,
+        });
+        if (!sim) return prev;
+        resultRef = sim;
+
+        const trophies = ensureTrophies(prev.player);
+        const nextClubList = sim.isChampion
+          ? [
+              {
+                id: `${prev.continentalCup.trophyId}_S${prev.season}`,
+                title: prev.continentalCup.trophyName,
+                clubName: club?.name || prev.continentalCup.clubName,
+                season: prev.season,
+                seasonTag: prev.continentalCup.seasonLabel,
+              },
+              ...(trophies.club || []),
+            ]
+          : trophies.club || [];
+
+        const dateStr = getGameDate(prev.season, prev.week).formatted;
+        const penStr = sim.roundResult.penalties
+          ? ` (จุดโทษ ${sim.roundResult.penalties.myPen}-${sim.roundResult.penalties.oppPen})`
+          : '';
+        const newsText = sim.isChampion
+          ? `${prev.continentalCup.icon} แชมป์ ${prev.continentalCup.name}! ${club?.short_name || ''} ชนะ ${sim.round.opponent.name} ${sim.roundResult.myGoals}-${sim.roundResult.oppGoals}${penStr}!`
+          : `${prev.continentalCup.icon} ${prev.continentalCup.shortName} ${sim.round.label}: ${club?.short_name || ''} ${sim.roundResult.myGoals}-${sim.roundResult.oppGoals}${penStr} ${sim.round.opponent.short_name} (${sim.won ? 'เข้ารอบ!' : 'ตกรอบ'})`;
+
+        if (sim.isChampion && authUser?.id) {
+          publishServerEvent({
+            userId: authUser.id,
+            playerName: prev.player.name,
+            nationalityId: prev.player.nationality_id,
+            eventType: 'TROPHY',
+            headline: `คว้าแชมป์ ${prev.continentalCup.name} กับ ${club?.name || ''} (ชนะ ${sim.round.opponent.name} ${sim.roundResult.myGoals}-${sim.roundResult.oppGoals}${penStr})!`,
+            clubId: club?.id || null,
+            clubName: club?.name || '',
+            season: prev.season,
+          }).catch(() => {});
+        }
+
+        const updatedPlayer = {
+          ...prev.player,
+          money: (prev.player.money || 0) + (sim.prizeMoney || 0),
+          fatigue: clamp((prev.player.fatigue ?? 15) + sim.fatigueGain, 0, 100),
+          morale: clamp((prev.player.morale ?? 75) + (sim.isChampion ? 18 : sim.won ? 8 : -7), 0, 100),
+          followers: Math.max(50, Math.round((prev.player.followers ?? 250) + sim.followersDelta)),
+          reputation: clamp((prev.player.reputation ?? 12) + sim.reputationDelta, 0, 100),
+          career_stats: {
+            ...prev.player.career_stats,
+            matches: (prev.player.career_stats?.matches || 0) + 1,
+            starts: (prev.player.career_stats?.starts || 0) + 1,
+            minutes_played: (prev.player.career_stats?.minutes_played || 0) + 90,
+            goals: (prev.player.career_stats?.goals || 0) + sim.roundResult.playerGoals,
+            assists: (prev.player.career_stats?.assists || 0) + sim.roundResult.playerAssists,
+            wins: (prev.player.career_stats?.wins || 0) + (sim.won ? 1 : 0),
+            losses: (prev.player.career_stats?.losses || 0) + (sim.won ? 0 : 1),
+          },
+          trophies: {
+            ...trophies,
+            club: nextClubList,
+          },
+          social_feed: [
+            {
+              id: Date.now() + 21,
+              date: dateStr,
+              followersDelta: sim.followersDelta,
+              reputationDelta: sim.reputationDelta,
+              note: sim.isChampion
+                ? `🏆 โลกฟุตบอลสะเทือน! คว้าแชมป์ ${prev.continentalCup.name} ผู้ติดตาม ${formatFollowerDelta(sim.followersDelta)}`
+                : `${prev.continentalCup.icon} ลงเตะ ${prev.continentalCup.shortName} ${sim.round.shortLabel} (${sim.roundResult.rating.toFixed(1)}) ผู้ติดตาม ${formatFollowerDelta(sim.followersDelta)}`,
+            },
+            ...(prev.player.social_feed || []),
+          ].slice(0, 12),
+        };
+
+        return {
+          ...prev,
+          continentalCup: sim.updatedTournament,
+          player: updatedPlayer,
+          newsFeed: [
+            {
+              id: Date.now(),
+              week: prev.week,
+              season: prev.season,
+              date: dateStr,
+              type: sim.won ? 'SUCCESS' : 'WARNING',
+              text: newsText,
+            },
+            ...prev.newsFeed,
+          ].slice(0, 20),
+          lastSavedAt: new Date().toISOString(),
+        };
+      });
+      if (resultRef?.isChampion) {
+        playTrophyFanfare();
+      } else if (resultRef) {
+        playWhistleFullTime();
+      }
+      return resultRef;
+    },
+    [authUser?.id]
+  );
+
   const resetCareer = useCallback(() => {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // ignore
+    if (sessionMode === 'GOOGLE') {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      if (authUser?.id) {
+        deleteServerCareer(authUser.id).catch(() => {});
+      }
     }
-    if (authUser?.id) {
-      deleteServerCareer(authUser.id).catch(() => {});
-    }
+    setCloudSlotData({ loading: false, saveState: null, updatedAt: null });
     setState(DEFAULT_STATE);
     setActiveTab('HOME');
-  }, [authUser?.id]);
+    setAppScreen('SAVE_SELECT');
+  }, [authUser?.id, sessionMode]);
+
+  const enterAsGuest = useCallback(() => {
+    setSessionMode('GUEST');
+    setState(DEFAULT_STATE);
+    setActiveTab('HOME');
+    setAppScreen('SAVE_SELECT');
+  }, []);
+
+  const returnToLogin = useCallback(() => {
+    setSessionMode(null);
+    setState(DEFAULT_STATE);
+    setActiveTab('HOME');
+    setAppScreen('LOGIN');
+  }, []);
+
+  const goToSaveSelect = useCallback(() => {
+    if (sessionMode === 'GOOGLE' && authUser?.id) {
+      fetchCloudSlot(authUser.id);
+    }
+    setAppScreen('SAVE_SELECT');
+  }, [sessionMode, authUser?.id, fetchCloudSlot]);
+
+  const startNewCareerFromSlot = useCallback(() => {
+    setState(DEFAULT_STATE);
+    setActiveTab('HOME');
+    setAppScreen('GAME');
+  }, []);
+
+  const continueCareerFromSlot = useCallback((saveStateToLoad = null) => {
+    if (saveStateToLoad?.player) {
+      const migratedPlayer = migratePlayer(saveStateToLoad.player);
+      const safePhase =
+        saveStateToLoad.phase === 'MATCH' ? 'DASHBOARD' : saveStateToLoad.phase || 'DASHBOARD';
+      setState({
+        ...DEFAULT_STATE,
+        ...saveStateToLoad,
+        player: migratedPlayer,
+        phase: safePhase,
+      });
+    }
+    setActiveTab('HOME');
+    setAppScreen('GAME');
+  }, []);
+
+  const deleteSlotAndCreateNew = useCallback(async () => {
+    if (sessionMode === 'GOOGLE') {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      if (authUser?.id) {
+        await deleteServerCareer(authUser.id).catch(() => {});
+      }
+    }
+    setCloudSlotData({ loading: false, saveState: null, updatedAt: null });
+    setState(DEFAULT_STATE);
+    setActiveTab('HOME');
+    setAppScreen('GAME');
+  }, [sessionMode, authUser?.id]);
 
   // ==================== SUPABASE AUTH & SHARED SERVER SYNC ====================
   const syncNow = useCallback(async () => {
@@ -2234,22 +2728,21 @@ export function GameProvider({ children }) {
   }, []);
 
   const signOutAccount = useCallback(async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
+    if (supabase) {
+      await supabase.auth.signOut().catch(() => {});
+    }
     setAuthUser(null);
+    setSessionMode(null);
+    setState(DEFAULT_STATE);
+    setCloudSlotData({ loading: false, saveState: null, updatedAt: null });
     setCloudSyncStatus('idle');
     setLastCloudSyncedAt(null);
+    setAppScreen('LOGIN');
   }, []);
 
-  // Auto-restore Cloud Save once after OAuth redirect if user has no local career yet
+  // Debounced Auto-Sync to Shared Server whenever signed-in Google player progresses (never in Guest mode)
   useEffect(() => {
-    if (!authUser?.id || state.player) return;
-    restoreFromCloud(authUser.id).catch(() => {});
-  }, [authUser?.id]);
-
-  // Debounced Auto-Sync to Shared Server whenever signed-in player progresses
-  useEffect(() => {
-    if (!authUser?.id || !state?.player || state.phase === 'CREATION') return;
+    if (sessionMode !== 'GOOGLE' || !authUser?.id || !state?.player || state.phase === 'CREATION') return;
     const timer = setTimeout(() => {
       syncCareerToServer({
         userId: authUser.id,
@@ -2288,6 +2781,17 @@ export function GameProvider({ children }) {
     openClubProfile,
     closeClubProfile,
     authUser,
+    authLoading,
+    sessionMode,
+    appScreen,
+    setAppScreen,
+    cloudSlotData,
+    enterAsGuest,
+    returnToLogin,
+    goToSaveSelect,
+    startNewCareerFromSlot,
+    continueCareerFromSlot,
+    deleteSlotAndCreateNew,
     authModalOpen,
     setAuthModalOpen,
     cloudSyncStatus,
@@ -2308,7 +2812,10 @@ export function GameProvider({ children }) {
     currencySymbol,
     dbVersion,
     currentFixture,
+    continentalCupReadyRound,
+    playContinentalCupRound,
     createPlayer,
+    updatePlayerAvatar,
     signTrialContract,
     recordTrialFailure,
     performActivity,

@@ -21,6 +21,16 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  playAlert,
+  playClick,
+  playGoalRoar,
+  playKick,
+  playLevelUp,
+  playMiss,
+  playWhistleFullTime,
+  playWhistleShort,
+} from '../lib/soundEngine';
+import {
   ACTION_CONFIG,
   MENTALITY_PROFILES,
   applyPostMatchEffects,
@@ -399,10 +409,13 @@ export default function MatchSimulator() {
     : { isMotm: false, trustDelta: 0, moraleDelta: 0 };
   const effectiveTrustDelta = postMatchPreview.trustDelta + (redCard ? -6 : 0);
 
-  // Post-match Mixed Zone interview trigger (generated once upon FULLTIME)
+  // Post-match Mixed Zone interview trigger (First Team / Senior matches only)
   const interviewEvent = useMemo(() => {
     if (status !== 'FULLTIME' || isUnavailable || !player || !currentFixture) return null;
+    const isFirstTeam = player.squad_role === 'FIRST_TEAM' && currentLeague?.type !== 'YOUTH';
+    if (!isFirstTeam) return null;
     const summaryForMedia = {
+      isFirstTeam,
       isMotm: postMatchPreview.isMotm,
       goals,
       assists,
@@ -449,7 +462,15 @@ export default function MatchSimulator() {
     }
   };
 
+  // Play match state transition sounds (Key Moment alert, Halftime, Full-Time)
+  useEffect(() => {
+    if (status === 'PAUSED_MOMENT') playAlert();
+    else if (status === 'HALFTIME') playWhistleShort();
+    else if (status === 'FULLTIME') playWhistleFullTime();
+  }, [status]);
+
   const handleKickOff = () => {
+    playWhistleShort();
     const startMsg = isUnavailable
       ? `🏟️ คิกออฟ! คุณนั่งเชียร์เพื่อนร่วมทีมอยู่บนอัฒจันทร์ (${unavailableReason})`
       : isStarter
@@ -462,6 +483,7 @@ export default function MatchSimulator() {
   };
 
   const handleResumeHalfTime = () => {
+    playWhistleShort();
     setCommentary((prev) => [
       ...prev,
       {
@@ -501,6 +523,7 @@ export default function MatchSimulator() {
   };
 
   const handleChooseOption = (optionId) => {
+    playKick();
     const res = resolveMatchKeyMoment(player, liveActiveMoment || activeMoment, optionId, {
       tacticFitMod: tacticFit.tacticFitMod,
       mentality,
@@ -508,6 +531,14 @@ export default function MatchSimulator() {
     });
     setMomentOutcome(res);
     setHandledMomentIds((prev) => [...prev, activeMoment.id]);
+
+    if (res.playerGoal > 0 || res.playerAssist > 0) {
+      setTimeout(() => playGoalRoar(), 110);
+    } else if (res.success) {
+      setTimeout(() => playLevelUp(), 110);
+    } else {
+      setTimeout(() => playMiss(), 120);
+    }
 
     if (res.success) {
       setKeyMomentsSuccess((c) => c + 1);
@@ -559,11 +590,21 @@ export default function MatchSimulator() {
 
   const handleAnswerInterview = (choiceId) => {
     if (!interviewEvent) return;
+    playClick();
     const outcome = resolveInterviewChoice(player, interviewEvent, choiceId);
     setInterviewOutcome(outcome);
   };
 
   const handleConfirmFinish = () => {
+    const minutesPlayed = isUnavailable
+      ? 0
+      : redCard && sentOffMinute
+        ? isStarter
+          ? Math.max(1, sentOffMinute)
+          : Math.max(1, sentOffMinute - 60)
+        : isStarter
+          ? 90
+          : 30;
     completeMatch({
       homeScore,
       awayScore,
@@ -573,6 +614,7 @@ export default function MatchSimulator() {
       keyMomentsFail,
       played: !isUnavailable,
       isStarter,
+      minutesPlayed,
       fixture: currentFixture,
       yellowCards,
       redCard,
@@ -779,7 +821,7 @@ export default function MatchSimulator() {
             <div className="md:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  <Compass className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  
                   <span>Tactical Style Fit</span>
                 </div>
                 <p className="text-xs font-extrabold text-slate-900 truncate mt-0.5">
@@ -814,7 +856,7 @@ export default function MatchSimulator() {
             <div className="md:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  <Users className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                  
                   <span>แย่งตำแหน่ง {player.position} ({isStarter ? 'คุณชนะคัดเลือก' : 'สำรอง'})</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs">
@@ -1190,7 +1232,7 @@ export default function MatchSimulator() {
                   {!isUnavailable && !redCard && (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                       <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
-                        <Swords className="w-3.5 h-3.5 text-slate-400" />
+                        
                         <span>Mentality ข้างสนาม:</span>
                       </span>
                       <div className="flex items-center gap-1.5">
@@ -1238,11 +1280,7 @@ export default function MatchSimulator() {
                             : 'bg-emerald-400/20 text-emerald-300 border border-emerald-400/35'
                         }`}
                       >
-                        {liveActiveMoment.isSetPiece ? (
-                          <Target className="w-3.5 h-3.5" />
-                        ) : (
-                          <Flame className="w-3.5 h-3.5" />
-                        )}
+                        {liveActiveMoment.isSetPiece ? null : null}
                         {liveActiveMoment.isSetPiece ? 'SET PIECE' : 'KEY MOMENT'} • {liveActiveMoment.minute}&apos;
                       </span>
 
@@ -1383,19 +1421,19 @@ export default function MatchSimulator() {
                             <div className="flex items-center gap-2 font-bold text-sm">
                               {momentOutcome.redCard ? (
                                 <>
-                                  <ShieldAlert className="w-5 h-5 text-rose-600" />
+                                  
                                   <span className="text-rose-800">โดนใบแดงไล่ออกจากสนาม! (แบนนัดหน้า)</span>
                                 </>
                               ) : momentOutcome.success ? (
                                 <>
-                                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                                  
                                   <span className="text-emerald-800">
                                     ตัดสินใจเฉียบขาด! (โอกาส {momentOutcome.chance}%)
                                   </span>
                                 </>
                               ) : (
                                 <>
-                                  <XCircle className="w-5 h-5 text-rose-600" />
+                                  
                                   <span className="text-rose-800">
                                 จังหวะนี้พลาดไป (โอกาส {momentOutcome.chance}%)
                               </span>
@@ -1441,7 +1479,7 @@ export default function MatchSimulator() {
             <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs h-full flex flex-col">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                  
                   Live Text Commentary
                 </span>
                 <span className="font-stat text-xs text-slate-400">{commentary.length} เหตุการณ์</span>
@@ -1512,7 +1550,7 @@ export default function MatchSimulator() {
                   )}
                   {!isUnavailable && postMatchPreview.isMotm && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold">
-                      <Award className="w-3 h-3" />
+                      
                       MOTM
                     </span>
                   )}
@@ -1655,7 +1693,7 @@ export default function MatchSimulator() {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
                           <span className="w-8 h-8 rounded-lg bg-slate-900 text-emerald-400 flex items-center justify-center shrink-0">
-                            <Mic className="w-4 h-4" />
+                            
                           </span>
                           <div>
                             <p className="text-xs font-extrabold text-slate-900">
@@ -1739,7 +1777,7 @@ export default function MatchSimulator() {
                 </>
               ) : (
                 <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs text-slate-600 flex items-center gap-2.5">
-                  <Shield className="w-5 h-5 text-amber-600 shrink-0" />
+                  
                   <span>
                     คุณไม่ได้ลงสนามในนัดนี้ ({unavailableReason}) ตารางคะแนนลีกและผลการแข่งขันคู่อื่นจะถูกอัปเดตทันที
                   </span>
@@ -1759,7 +1797,7 @@ export default function MatchSimulator() {
                     : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
                 }`}
               >
-                <Trophy className="w-4 h-4" />
+                
                 <span>
                   {needsInterviewAction
                     ? 'เลือกคำตอบให้สัมภาษณ์สื่อ (หรือกดเดินผ่านสื่อ) เพื่อไปต่อ'

@@ -11,11 +11,12 @@ export const INTERVIEW_CHOICE_IDS = {
 
 /**
  * Determines whether a post-match Mixed Zone press interview should trigger.
+ * Restricted strictly to First Team (senior) matches only.
  * Triggers on MOTM, brace/hat-trick, heavy scoreline, red card, poor form (<= 5.8),
  * standout rating (>= 7.7), or notable goal/assist contribution (55% chance).
  */
 export function shouldTriggerInterview(matchSummary) {
-  if (!matchSummary || matchSummary.played === false) {
+  if (!matchSummary || matchSummary.played === false || matchSummary.isFirstTeam === false) {
     return false;
   }
 

@@ -20,6 +20,7 @@ import {
 import { clamp, calculateOVR } from './playerEngine.js';
 import { checkInjury, applyInjuryToPlayer } from './trainingEngine.js';
 import { getDifficultyConfig } from './difficultyEngine.js';
+import { getPositionRawEvents } from './positionMatchEvents.js';
 
 // 18 league match weeks mapped realistically across a 30-week calendar
 export const LEAGUE_MATCH_WEEKS = [
@@ -32,29 +33,29 @@ export const ACTION_CONFIG = {
     id: 'SHOOT',
     label: 'ยิงประตู',
     baseRate: 35,
-    weights: { shooting: 0.65, composure: 0.25, physical: 0.10 },
-    statHint: '65% Shooting + 25% Composure + 10% Physical',
+    weights: { finishing: 0.45, longShots: 0.20, composure_sub: 0.25, strength: 0.10 },
+    statHint: '45% Finishing + 20% Long Shots + 25% Composure + 10% Strength',
   },
   PASS: {
     id: 'PASS',
     label: 'จ่ายบอล',
     baseRate: 55,
-    weights: { passing: 0.70, composure: 0.20, dribbling: 0.10 },
-    statHint: '70% Passing + 20% Composure + 10% Dribbling',
+    weights: { shortPassing: 0.35, longPassing: 0.20, vision: 0.25, decisions: 0.10, firstTouch: 0.10 },
+    statHint: '35% Short Passing + 25% Vision + 20% Long Passing + 10% Decisions + 10% First Touch',
   },
   DRIBBLE: {
     id: 'DRIBBLE',
     label: 'เลี้ยงกินตัว',
     baseRate: 45,
-    weights: { dribbling: 0.55, pace: 0.30, physical: 0.15 },
-    statHint: '55% Dribbling + 30% Pace + 15% Physical',
+    weights: { ballControl: 0.35, skillMoves: 0.20, acceleration: 0.20, agility: 0.15, firstTouch: 0.10 },
+    statHint: '35% Ball Control + 20% Skills + 20% Acceleration + 15% Agility + 10% First Touch',
   },
   TACKLE: {
     id: 'TACKLE',
     label: 'สกัด / ป้องกัน',
     baseRate: 50,
-    weights: { defending: 0.60, physical: 0.25, pace: 0.15 },
-    statHint: '60% Defending + 25% Physical + 15% Pace',
+    weights: { tackling: 0.35, interceptions: 0.25, marking: 0.15, strength: 0.15, sprintSpeed: 0.10 },
+    statHint: '35% Tackling + 25% Interceptions + 15% Marking + 15% Strength + 10% Sprint Speed',
   },
 };
 
@@ -277,6 +278,9 @@ export function evaluateStartingLineup(player, rival) {
 }
 
 export function getPlayerStat(player, statKey) {
+  if (player?.detailed_attributes && typeof player.detailed_attributes[statKey] === 'number') {
+    return player.detailed_attributes[statKey];
+  }
   if (player?.attributes && typeof player.attributes[statKey] === 'number') {
     return player.attributes[statKey];
   }
@@ -856,7 +860,11 @@ export function generateMatchKeyMoments(player, playerClub, opponentClub, isStar
     extraMods
   );
 
-  const shuffled = [...templates].sort(() => Math.random() - 0.5);
+  const shuffled = [...templates];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
   const moments = minutesPool.map((minute, idx) => {
     const tpl = shuffled[idx % shuffled.length];
     return {
@@ -1004,259 +1012,28 @@ function getSetPieceSpecialistTemplates(player, playerClub, opponentClub, oppone
 }
 
 function getKeyMomentTemplatesByPosition(pos, player, playerClub, opponentClub, opponentOvr, extraMods = {}) {
-  const opp = opponentClub.short_name;
-
-  if (pos === 'GK') {
-    return [
-      {
-        zone: 'DEF_BOX',
-        title: `จังหวะเซฟสำคัญ! กองหน้า ${opp} หลุดเดี่ยว`,
-        description: `แนวรับ ${playerClub.short_name} พลาดจังหวะล้ำหน้า กองหน้าคู่แข่งเลี้ยงจี้เข้ามาในกรอบ 18 หลา`,
-        options: [
-          buildOption(player, opponentOvr, 'TACKLE', {
-            id: 'SWEEP',
-            label: 'พุ่งออกมาปิดมุมและสกัดบอลเร็ว (Sweeper)',
-            outcomeType: 'SAVE',
-            winText: 'ซูเปอร์เซฟ! คุณพุ่งออกมาบล็อกได้จังหวะพอดี กองเชียร์เฮลั่นสนาม!',
-            loseText: 'คู่แข่งแตะหลบออกไปด้านข้างแล้วยิงเข้าประตูไป เสียประตูอย่างน่าเสียดาย',
-            opponentScoresOnFail: true,
-          }),
-          buildOption(player, opponentOvr, 'PASS', {
-            id: 'QUICK_COUNTER',
-            label: 'รับบอลจังหวะแรกแล้วเปิดบอลเร็วสวนกลับทันที',
-            outcomeType: 'ASSIST',
-            winText: 'เซฟและเปิดเกมเร็วสุดแม่น! เพื่อนหลุดเข้าไปยิงประตูสวนกลับอย่างสวยงาม!',
-            loseText: 'จังหวะเปิดบอลติดบล็อกคู่แข่ง ทำให้ทีมต้องรีบถอยตั้งรับ',
-            opponentScoresOnFail: false,
-          }),
-        ],
-      },
-      {
-        zone: 'DEF_BOX',
-        title: `ลูกฟรีคิกอันตรายหน้ากรอบเขตโทษ!`,
-        description: `มือสังหารของ ${opp} ปั่นโค้งข้ามกำแพงบอลพุ่งหาสามเหลี่ยมบน`,
-        options: [
-          buildOption(player, opponentOvr, 'TACKLE', {
-            id: 'TIP_OVER',
-            label: 'เทคตัวบินปัดข้ามคาน',
-            outcomeType: 'SAVE',
-            winText: 'บินปัดด้วยปลายนิ้ว! บอลเช็ดคานออกหลังไปอย่างสุดสวย',
-            loseText: 'บินสุดเหยียดแล้วแต่ไม่ถึง บอลซุกก้นตาข่าย',
-            opponentScoresOnFail: true,
-          }),
-          buildOption(player, opponentOvr, 'PASS', {
-            id: 'CATCH_CLEAN',
-            label: 'อ่านทางบอลรับติดมือแล้วสาดยาวโต้กลับ',
-            outcomeType: 'ASSIST',
-            winText: 'รับติดมือแล้วสาดยาวทันที! เพื่อนหลุดเดี่ยวไปยิงประตูสุดมหัศจรรย์!',
-            loseText: 'บอลกระฉอกหน้าปากประตู กองหน้าคู่แข่งซ้ำดาบสองเข้าไป',
-            opponentScoresOnFail: true,
-          }),
-        ],
-      },
-      {
-        zone: 'DEF_BOX',
-        title: 'ลูกเปิดมุมกดดันหน้าปากประตู',
-        description: `${opp} โยนลูกเตะมุมโค้งเข้ามาในกรอบ 6 หลา นักเตะเบียดกันแน่น`,
-        options: [
-          buildOption(player, opponentOvr, 'TACKLE', {
-            id: 'PUNCH_CLEAR',
-            label: 'กระโดดชกบอลเคลียร์พ้นเขตอันตราย',
-            outcomeType: 'SAVE',
-            winText: 'ตัดบอลกลางอากาศอย่างมั่นใจ ชกบอลพ้นโซนอันตรายได้เด็ดขาด',
-            loseText: 'ชกบอลไม่เต็มหมัด บอลตกเข้าทางคู่แข่งซัดสวนเข้าประตู',
-            opponentScoresOnFail: true,
-          }),
-          buildOption(player, opponentOvr, 'PASS', {
-            id: 'DISTRIBUTE',
-            label: 'รับบอลนิ่งๆ แล้วขว้างให้ปีกสวนกลับเร็ว',
-            outcomeType: 'KEY_PASS',
-            winText: 'คุมเขตโทษได้ยอดเยี่ยม เปิดบอลแม่นยำให้ทีมโต้กลับลุ้นประตู',
-            loseText: 'โดนเบียดเสียจังหวะ บอลหลุดมือเกือบเสียประตู โชคดีเพื่อนช่วยเคลียร์ทัน',
-            opponentScoresOnFail: false,
-          }),
-        ],
-      },
-    ];
-  }
-
-  if (pos === 'CB') {
-    return [
-      {
-        zone: 'DEF_BOX',
-        title: `กองหน้า ${opp} พาบอลจี้เข้าเขตโทษ!`,
-        description: 'คู่แข่งกำลังสปรินต์ฉีกหนีแนวรับ คุณคือคนสุดท้ายที่ขวางทางเข้าสู่ประตู',
-        options: [
-          buildOption(player, opponentOvr, 'TACKLE', {
-            id: 'SLIDE_TACKLE',
-            label: 'เข้าเสียบสกัดบอลอย่างเด็ดขาด',
-            outcomeType: 'INTERCEPT',
-            winText: 'สกัดบอลสะอาดหมดจด! แย่งบอลคืนได้พร้อมเสียงเฮจากเพื่อนร่วมทีม',
-            loseText: 'เข้าพรวดจังหวะเดียว คู่แข่งแตะหลบเข้าไปยิงประตู!',
-            opponentScoresOnFail: true,
-          }),
-          buildOption(player, opponentOvr, 'PASS', {
-            id: 'INTERCEPT_OUTLET',
-            label: 'ดักทางบอลแล้วจ่ายทะลุเพรสซิ่งขึ้นหน้าทันที',
-            outcomeType: 'KEY_PASS',
-            winText: 'อ่านเกมขาด! ตัดบอลได้แล้วเปิดเกมสวนกลับให้แดนกลางทันที',
-            loseText: 'ดักบอลพลาดจังหวะ คู่แข่งพาบอลผ่านไปสร้างโอกาสยิง',
-            opponentScoresOnFail: true,
-          }),
-        ],
-      },
-      {
-        zone: 'ATT_BOX',
-        title: 'ลูกเตะมุมบุก! โอกาสทำประตูจากลูกตั้งเตะ',
-        description: `เพื่อนร่วมทีม ${playerClub.short_name} เปิดลูกเตะมุมโค้งเข้ามาเสาสอง คุณสลัดตัวประกบหลุดแล้ว`,
-        options: [
-          buildOption(player, opponentOvr, 'SHOOT', {
-            id: 'HEADER_GOAL',
-            label: 'ขึ้นโหม่งจบสกอร์ลุ้นทำประตู',
-            outcomeType: 'GOAL',
-            winText: 'โหม่งเต็มกบาล! บอลพุ่งเสียบมุมตาข่าย เป็นประตูสุดสวยจากกองหลัง!',
-            loseText: 'โหม่งเฉียดเสาออกไปนิดเดียว เกือบได้เฮแล้ว!',
-            opponentScoresOnFail: false,
-          }),
-          buildOption(player, opponentOvr, 'PASS', {
-            id: 'HEADER_PASS',
-            label: 'โหม่งชงตั้งให้กองหน้ายิงจ่อๆ',
-            outcomeType: 'ASSIST',
-            winText: 'แอสซิสต์สุดฉลาด! โหม่งตั้งให้เพื่อนแปโล่งๆ เข้าไปไม่เหลือ!',
-            loseText: 'กองหลังคู่แข่งเบียดโหม่งสกัดออกไปได้ก่อน',
-            opponentScoresOnFail: false,
-          }),
-        ],
-      },
-      {
-        zone: 'MIDFIELD',
-        title: 'จังหวะเปิดเกมรุกจากแดนหลัง',
-        description: `คู่แข่ง ${opp} ดันไลน์สูง คุณเห็นช่องว่างทั้งทางจ่ายยาวและพาบอลขึ้นเอง`,
-        options: [
-          buildOption(player, opponentOvr, 'PASS', {
-            id: 'LONG_DIAGONAL',
-            label: 'วางบอลยาวข้ามแนวรับ 40 หลาให้เพื่อนหลุดเดี่ยว',
-            outcomeType: 'ASSIST',
-            winText: 'วางบอลระดับมาสเตอร์พีซ! เพื่อนจับบอลลงแล้วซัดหายเข้าตาข่าย!',
-            loseText: 'น้ำหนักบอลแรงเกินไป บอลไหลออกเส้นหลัง',
-            opponentScoresOnFail: false,
-          }),
-          buildOption(player, opponentOvr, 'DRIBBLE', {
-            id: 'CARRY_FORWARD',
-            label: 'พาบอลแหวกไลน์เพรสซิ่งขึ้นแดนกลาง',
-            outcomeType: 'KEY_PASS',
-            winText: 'กล้าเล่นมาก! พาบอลกินแดนแหวกผู้เล่นคู่แข่งเปิดเกมรุกให้ทีม',
-            loseText: 'โดนบีบแย่งบอลกลางสนาม ต้องรีบวิ่งลงมาแก้เกม',
-            opponentScoresOnFail: false,
-          }),
-          buildOption(player, opponentOvr, 'TACKLE', {
-            id: 'HOLD_DEFENSIVE',
-            label: 'คุมโซนดักบอลจังหวะสองตัดเกมสวนกลับ',
-            outcomeType: 'INTERCEPT',
-            winText: 'ยืนตำแหน่งมีวินัยมาก ดักเก็บบอลแถวสองได้หมดจด',
-            loseText: 'โดนกลางคู่แข่งฉีกหนีไปรับบอลในพื้นที่ว่าง',
-            opponentScoresOnFail: false,
-          }),
-        ],
-      },
-    ];
-  }
-
-  return [
-    {
-      zone: 'ATT_BOX',
-      title: 'โอกาสทองในกรอบเขตโทษ!',
-      description: `เพื่อนจ่ายบอลทะลุแนวรับ ${opp} มาถึงคุณในกรอบ 18 หลา ผู้รักษาประตูเริ่มขยับออกมาปิดมุม`,
-      options: [
-        buildOption(player, opponentOvr, 'SHOOT', {
-          id: 'SHOOT_FINISH',
-          label: 'จบสกอร์ทันที! ยิงเน้นมุมเสาไกล',
-          outcomeType: 'GOAL',
-          winText: 'GOAL!! จบสกอร์สุดคม บอลหนีมือผู้รักษาประตูซุกก้นตาข่าย!',
-          loseText: 'ผู้รักษาประตูพุ่งปัดปลายมือออกไปได้อย่างหวุดหวิด!',
-          opponentScoresOnFail: false,
-        }),
-        buildOption(player, opponentOvr, 'DRIBBLE', {
-          id: 'DRIBBLE_ROUND',
-          label: 'แตะหลบกองหลัง/ผู้รักษาประตูหาช่องยิงโล่งๆ',
-          outcomeType: 'GOAL',
-          winText: 'GOAL!! แตะหลบอย่างเหนือชั้นก่อนแปเข้าประตูโล่งๆ ทั้งสนามเฮสนั่น!',
-          loseText: 'แตะบอลยาวไปจังหวะเดียว โดนผู้รักษาประตูพุ่งตะครุบไว้ได้',
-          opponentScoresOnFail: false,
-        }),
-        buildOption(player, opponentOvr, 'PASS', {
-          id: 'SQUARE_PASS',
-          label: 'จ่ายถวายพานให้เพื่อนที่ยืนโล่งเสาสอง',
-          outcomeType: 'ASSIST',
-          winText: 'แอสซิสต์สุดสวย! จ่ายถวายพานให้เพื่อนแปโล่งๆ เข้าไปเป็นประตู!',
-          loseText: 'กองหลังคู่แข่งพุ่งสไลด์ตัดบอลได้ทันเส้นยาแดงผ่าแปด',
-          opponentScoresOnFail: false,
-        }),
-      ],
-    },
-    {
-      zone: 'WING',
-      title: 'จังหวะโต้กลับเร็วริมเส้น!',
-      description: `คุณพาบอลสปรินต์ขึ้นมาทางกราบ มีแบ็กของ ${opp} วิ่งประคองอยู่ข้างหน้า`,
-      options: [
-        buildOption(player, opponentOvr, 'DRIBBLE', {
-          id: 'DRIBBLE_CUT_IN',
-          label: 'เลี้ยงกินตัว 1v1 ตัดเข้าในแล้วยิง',
-          outcomeType: 'GOAL',
-          winText: 'GOAL!! โยกหลบแบ็กคู่แข่งหลังหักก่อนปั่นเสียบเสาไกลอย่างมหัศจรรย์!',
-          loseText: 'โดนแบ็กคู่แข่งเบียดบังทางจนเสียบอลออกข้าง',
-          opponentScoresOnFail: false,
-        }),
-        buildOption(player, opponentOvr, 'PASS', {
-          id: 'CROSS_BOX',
-          label: 'ครอสบอลโค้งเข้ากลางให้เพื่อนโหม่งทำประตู',
-          outcomeType: 'ASSIST',
-          winText: 'ครอสบอลโค้งเข้าหัวเพื่อนพอดิบพอดี โหม่งตุงตาข่าย! ได้แอสซิสต์งามๆ',
-          loseText: 'เปิดบอลลึกเกินไป ผู้รักษาประตูคู่แข่งออกมารับสบาย',
-          opponentScoresOnFail: false,
-        }),
-        buildOption(player, opponentOvr, 'SHOOT', {
-          id: 'EARLY_CURVE_SHOT',
-          label: 'ลักไก่ปั่นโค้งนอกกรอบเสาไกลทันที',
-          outcomeType: 'GOAL',
-          winText: 'GOAL!! ปั่นโค้งสุดสวยบอลมุดเสียบสามเหลี่ยมอย่างเหลือเชื่อ!',
-          loseText: 'บอลโค้งไม่พอ หลุดเสาไกลออกไปนิดเดียว',
-          opponentScoresOnFail: false,
-        }),
-      ],
-    },
-    {
-      zone: 'MIDFIELD',
-      title: 'พื้นที่เปิดหน้ากรอบ 25 หลา!',
-      description: `แนวรับ ${opp} ถอยลงไปรับลึก เปิดช่องว่างให้คุณเลือกสร้างเกมหรือไล่บีบแย่งบอล`,
-      options: [
-        buildOption(player, opponentOvr, 'PASS', {
-          id: 'KILLER_PASS',
-          label: 'แทงบอลคิลเลอร์พาสทะลุช่องให้เพื่อนหลุดเดี่ยว',
-          outcomeType: 'ASSIST',
-          winText: 'วิสัยทัศน์ระดับโลก! แทงบอลทะลุช่องให้เพื่อนหลุดเข้าไปยิงไม่พลาด!',
-          loseText: 'กองหลังอ่านทางบอลออก ดักตัดลูกจ่ายไว้ได้',
-          opponentScoresOnFail: false,
-        }),
-        buildOption(player, opponentOvr, 'SHOOT', {
-          id: 'LONG_SHOT',
-          label: 'ส่องไกลเต็มข้อจากนอกกรอบเขตโทษ',
-          outcomeType: 'GOAL',
-          winText: 'ซัดไกลสุดสวย!! บอลพุ่งส่ายเสียบมุมบนอย่างงดงาม ทั้งสนามลุกขึ้นปรบมือ!',
-          loseText: 'บอลพุ่งแรงแต่ไปตรงตัวผู้รักษาประตูรับกระฉอกก่อนตามเก็บได้',
-          opponentScoresOnFail: false,
-        }),
-        buildOption(player, opponentOvr, 'TACKLE', {
-          id: 'PRESS_WIN',
-          label: 'วิ่งไล่เพรสซิ่งเข้าสกัดแย่งบอลกลับมาครอง',
-          outcomeType: 'INTERCEPT',
-          winText: 'หัวใจนักสู้! ไล่บีบเข้าสกัดจนคู่แข่งเสียบอล แย่งกลับมาให้ทีมได้ทันที',
-          loseText: 'เข้าสกัดช้าไปนิด คู่แข่งพลิกบอลหนีออกไปด้านข้างได้สำเร็จ',
-          opponentScoresOnFail: false,
-        }),
-      ],
-    },
-  ];
+  const rawEvents = getPositionRawEvents(pos, playerClub, opponentClub);
+  return rawEvents.map((ev) => ({
+    zone: ev.zone,
+    title: ev.title,
+    description: ev.description,
+    options: ev.options.map((o) =>
+      buildOption(
+        player,
+        opponentOvr,
+        o.actionType,
+        {
+          id: o.id,
+          label: o.label,
+          outcomeType: o.outcomeType,
+          winText: o.winText,
+          loseText: o.loseText,
+          opponentScoresOnFail: Boolean(o.opponentScoresOnFail),
+        },
+        extraMods
+      )
+    ),
+  }));
 }
 
 export function resolveMatchKeyMoment(player, moment, optionId, extraMods = {}) {
