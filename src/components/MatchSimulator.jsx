@@ -1210,42 +1210,16 @@ export default function MatchSimulator() {
                   </div>
                 )}
 
-                {/* HALF-TIME TACTICAL ADJUSTMENT OVERLAY */}
+                {/* HALF-TIME OVERLAY */}
                 {status === 'HALFTIME' && (
                   <div className="absolute inset-0 bg-slate-900/75 backdrop-blur-[2px] flex flex-col items-center justify-center p-4 text-center text-white">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-1">
                       Half-Time Briefing (45&apos;)
                     </span>
-                    <h3 className="text-lg font-extrabold mb-1">
+                    <h3 className="text-lg font-extrabold mb-4">
                       พักครึ่ง: {currentFixture.homeClub.short_name} {homeScore} - {awayScore}{' '}
                       {currentFixture.awayClub.short_name}
                     </h3>
-                    <p className="text-[11px] text-slate-300 mb-3">
-                      ปรับแผนการเล่นสำหรับครึ่งหลังได้ทันที
-                    </p>
-                    <div className="grid grid-cols-3 gap-1.5 w-full max-w-sm mb-2">
-                      {MENTALITY_ORDER.map((mId) => {
-                        const prof = MENTALITY_PROFILES[mId];
-                        const active = mentality === mId;
-                        return (
-                          <button
-                            key={mId}
-                            type="button"
-                            onClick={() => handleSelectMentality(mId)}
-                            className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                              active
-                                ? 'bg-emerald-500 text-white border-emerald-400'
-                                : 'bg-slate-800/80 text-slate-200 border-white/15 hover:bg-slate-700/80'
-                            }`}
-                          >
-                            {prof.shortLabel}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="text-[10px] text-slate-300 mb-4">
-                      {MENTALITY_PROFILES[mentality].description}
-                    </p>
                     <button
                       type="button"
                       onClick={handleResumeHalfTime}
