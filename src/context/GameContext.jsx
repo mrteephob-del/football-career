@@ -457,32 +457,6 @@ export function GameProvider({ children }) {
     return getPlayerFixtureForWeek(state.schedule, state.week, state.player.club_id);
   }, [state.schedule, state.week, state.player?.club_id, dbVersion]);
 
-  // Auto-seed Continental Cup (e.g. UCL) if player is already at an eligible Div 1 powerhouse club
-  useEffect(() => {
-    if (
-      state.phase !== 'DASHBOARD' ||
-      !state.player ||
-      !currentClub ||
-      !currentLeague ||
-      state.continentalCup?.season === state.season
-    ) {
-      return;
-    }
-    if (isClubEligibleForContinentalCup(currentClub, currentLeague, null)) {
-      const tourney = createContinentalTournament({
-        club: currentClub,
-        league: currentLeague,
-        season: state.season,
-        seasonLabel: gameDate.seasonLabel,
-      });
-      if (tourney) {
-        setState((prev) =>
-          prev.continentalCup?.season === prev.season ? prev : { ...prev, continentalCup: tourney }
-        );
-      }
-    }
-  }, [state.phase, state.season, state.continentalCup?.season, currentClub?.id, currentLeague?.id, gameDate.seasonLabel]);
-
   const continentalCupReadyRound = useMemo(() => {
     const cup = state.continentalCup;
     if (!cup || cup.status !== 'ACTIVE') return null;
@@ -2292,13 +2266,17 @@ export function GameProvider({ children }) {
 
       const nextClub = next.player.club_id ? getClubById(next.player.club_id) : null;
       const nextLeagueObj = nextLeagueId ? getLeagueById(nextLeagueId) : null;
+      const prevLeagueObj = prev.leagueId ? getLeagueById(prev.leagueId) : null;
+      const wasPrevSeniorDiv1 = Boolean(
+        prevLeagueObj && prevLeagueObj.type === 'SENIOR' && (prevLeagueObj.tier || 1) === 1
+      );
       const prevRank = prev.seasonSummary?.teamRank ?? null;
       const startDate = getGameDate(next.season, 1);
       const nextContinentalCup =
         next.phase === 'DASHBOARD' &&
         nextClub &&
         nextLeagueObj &&
-        isClubEligibleForContinentalCup(nextClub, nextLeagueObj, prevRank)
+        isClubEligibleForContinentalCup(nextClub, nextLeagueObj, prevRank, wasPrevSeniorDiv1)
           ? createContinentalTournament({
               club: nextClub,
               league: nextLeagueObj,
@@ -2402,13 +2380,17 @@ export function GameProvider({ children }) {
 
       const nextClub = next.player.club_id ? getClubById(next.player.club_id) : null;
       const nextLeagueObj = nextLeagueId ? getLeagueById(nextLeagueId) : null;
+      const prevLeagueObj = prev.leagueId ? getLeagueById(prev.leagueId) : null;
+      const wasPrevSeniorDiv1 = Boolean(
+        prevLeagueObj && prevLeagueObj.type === 'SENIOR' && (prevLeagueObj.tier || 1) === 1
+      );
       const prevRank = prev.seasonSummary?.teamRank ?? null;
       const startDate = getGameDate(next.season, 1);
       const nextContinentalCup =
         next.phase === 'DASHBOARD' &&
         nextClub &&
         nextLeagueObj &&
-        isClubEligibleForContinentalCup(nextClub, nextLeagueObj, prevRank)
+        isClubEligibleForContinentalCup(nextClub, nextLeagueObj, prevRank, wasPrevSeniorDiv1)
           ? createContinentalTournament({
               club: nextClub,
               league: nextLeagueObj,

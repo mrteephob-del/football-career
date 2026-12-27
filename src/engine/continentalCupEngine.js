@@ -126,17 +126,23 @@ export function getContinentalCupMeta(countryId = 'ENG') {
 
 /**
  * Checks whether a club in a given league qualifies for the Continental Champions Cup.
+ * Strictly requires finishing within the region's Top Slots in a Senior Division 1 league
+ * in the previous season (never youth leagues or reputation-only handouts).
  */
-export function isClubEligibleForContinentalCup(club, league, previousRank = null) {
+export function isClubEligibleForContinentalCup(
+  club,
+  league,
+  previousRank = null,
+  wasPreviousLeagueSeniorDiv1 = false
+) {
   if (!club || !league || league.type !== 'SENIOR' || (league.tier || 1) !== 1) {
     return false;
   }
-  const cupMeta = getContinentalCupMeta(league.country_id);
-  if (typeof previousRank === 'number' && previousRank >= 1) {
-    return previousRank <= cupMeta.topSlots;
+  if (!wasPreviousLeagueSeniorDiv1) {
+    return false;
   }
-  // If newly transferred or starting in Div 1, powerhouse clubs qualify automatically
-  return (club.reputation || 60) >= 80;
+  const cupMeta = getContinentalCupMeta(league.country_id);
+  return typeof previousRank === 'number' && previousRank >= 1 && previousRank <= cupMeta.topSlots;
 }
 
 /**

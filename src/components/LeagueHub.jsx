@@ -547,10 +547,10 @@ export default function LeagueHub() {
                   {regionCupMeta.thaiName}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                  คุณยังไม่ได้สิทธิ์เข้าร่วมถ้วยชิงแชมป์ทวีปในฤดูกาลนี้ — ต้องเลื่อนชั้น/ย้ายขึ้นสู่{' '}
-                  <strong className="text-slate-900">ลีกสูงสุด (Division 1)</strong> และพาสโมสรจบใน{' '}
-                  <strong className="text-emerald-700">Top {regionCupMeta.topSlots}</strong> ของตาราง (หรือย้ายร่วมทัพทีมยักษ์ใหญ่ Division 1) เพื่อคว้าตั๋วลุยศึก{' '}
-                  <strong>{regionCupMeta.shortName}</strong>!
+                  คุณยังไม่ได้สิทธิ์เข้าร่วมถ้วยชิงแชมป์ทวีปในฤดูกาลนี้ — ต้องลงเล่นใน{' '}
+                  <strong className="text-slate-900">ลีกสูงสุดชุดใหญ่ (Division 1)</strong> และพาสโมสรจบใน{' '}
+                  <strong className="text-emerald-700">Top {regionCupMeta.topSlots}</strong> เมื่อจบฤดูกาลก่อน เพื่อคว้าตั๋วลุยศึก{' '}
+                  <strong>{regionCupMeta.shortName}</strong> ในฤดูกาลถัดไป!
                 </p>
               </div>
               <div className="inline-flex flex-wrap items-center justify-center gap-2 text-xs">
