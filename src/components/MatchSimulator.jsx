@@ -76,13 +76,43 @@ function formatDeltaBadge(label, val) {
 }
 
 export default function MatchSimulator() {
-  const { state, currentClub, currentLeague, currentFixture, completeMatch } = useGame();
+  const {
+    state,
+    currentClub: leagueCurrentClub,
+    currentLeague,
+    currentFixture: leagueCurrentFixture,
+    completeMatch,
+    completeSpecialMatch,
+  } = useGame();
   const { player } = state;
+  const specialCtx = state.activeMatchContext;
+  const isSpecialMatch = Boolean(specialCtx);
+  const isNationalMatch =
+    specialCtx?.type === 'WORLD_CUP' || specialCtx?.type === 'INTL_QUALIFIER';
+
+  const currentFixture = useMemo(() => {
+    if (!specialCtx) return leagueCurrentFixture;
+    return {
+      round: specialCtx.roundLabel,
+      week: state.week,
+      isHome: specialCtx.isHome,
+      homeClub: specialCtx.homeClub,
+      awayClub: specialCtx.awayClub,
+      opponentClub: specialCtx.opponentClub,
+    };
+  }, [specialCtx, leagueCurrentFixture, state.week]);
+
+  const currentClub = specialCtx
+    ? specialCtx.isHome
+      ? specialCtx.homeClub
+      : specialCtx.awayClub
+    : leagueCurrentClub;
 
   const isUnavailable =
-    (player?.injury_weeks ?? 0) > 0 ||
-    (player?.grounded_weeks ?? 0) > 0 ||
-    (player?.suspended_weeks ?? 0) > 0;
+    !isSpecialMatch &&
+    ((player?.injury_weeks ?? 0) > 0 ||
+      (player?.grounded_weeks ?? 0) > 0 ||
+      (player?.suspended_weeks ?? 0) > 0);
 
   const unavailableReason =
     (player?.injury_weeks ?? 0) > 0
@@ -106,10 +136,11 @@ export default function MatchSimulator() {
     [player, squadRival]
   );
 
-  const isStarter = !isUnavailable && lineupEval.isStarter;
-  const isSub = !isUnavailable && !isStarter;
+  const isStarter = isSpecialMatch ? true : !isUnavailable && lineupEval.isStarter;
+  const isSub = !isSpecialMatch && !isUnavailable && !isStarter;
 
   const [mentality, setMentality] = useState('BALANCED');
+  const [penalties, setPenalties] = useState(null);
 
   const keyMoments = useMemo(() => {
     if (!currentFixture || !player || !currentClub || isUnavailable) return [];
@@ -387,9 +418,24 @@ export default function MatchSimulator() {
   const playerTeamScore = currentFixture?.isHome ? homeScore : awayScore;
   const oppTeamScore = currentFixture?.isHome ? awayScore : homeScore;
   const goalDiff = playerTeamScore - oppTeamScore;
-  const teamResult = goalDiff > 0 ? 'WIN' : goalDiff === 0 ? 'DRAW' : 'LOSS';
-  const matchResultLabel =
-    teamResult === 'WIN' ? 'ชัยชนะ (WIN)' : teamResult === 'DRAW' ? 'เสมอ (DRAW)' : 'พ่ายแพ้ (LOSS)';
+  const teamResult = penalties
+    ? penalties.won
+      ? 'WIN'
+      : 'LOSS'
+    : goalDiff > 0
+      ? 'WIN'
+      : goalDiff === 0
+        ? 'DRAW'
+        : 'LOSS';
+  const matchResultLabel = penalties
+    ? penalties.won
+      ? `ชนะดวลจุดโทษ (${penalties.myPen}-${penalties.oppPen})`
+      : `แพ้ดวลจุดโทษ (${penalties.myPen}-${penalties.oppPen})`
+    : teamResult === 'WIN'
+      ? 'ชัยชนะ (WIN)'
+      : teamResult === 'DRAW'
+        ? 'เสมอ (DRAW)'
+        : 'พ่ายแพ้ (LOSS)';
 
   // Exact live & final Match Rating using `calculateMatchRating` + `applyPostMatchEffects`
   const currentMatchStats = {
@@ -409,9 +455,11 @@ export default function MatchSimulator() {
     : { isMotm: false, trustDelta: 0, moraleDelta: 0 };
   const effectiveTrustDelta = postMatchPreview.trustDelta + (redCard ? -6 : 0);
 
-  // Post-match Mixed Zone interview trigger (First Team / Senior matches only)
+  // Post-match Mixed Zone interview trigger (First Team / Senior league matches only)
   const interviewEvent = useMemo(() => {
-    if (status !== 'FULLTIME' || isUnavailable || !player || !currentFixture) return null;
+    if (isSpecialMatch || status !== 'FULLTIME' || isUnavailable || !player || !currentFixture) {
+      return null;
+    }
     const isFirstTeam = player.squad_role === 'FIRST_TEAM' && currentLeague?.type !== 'YOUTH';
     if (!isFirstTeam) return null;
     const summaryForMedia = {
@@ -462,12 +510,33 @@ export default function MatchSimulator() {
     }
   };
 
-  // Play match state transition sounds (Key Moment alert, Halftime, Full-Time)
+  // Play match state transition sounds & resolve Knockout Penalty Shootout on 90' draw
   useEffect(() => {
     if (status === 'PAUSED_MOMENT') playAlert();
     else if (status === 'HALFTIME') playWhistleShort();
-    else if (status === 'FULLTIME') playWhistleFullTime();
-  }, [status]);
+    else if (status === 'FULLTIME') {
+      playWhistleFullTime();
+      if (specialCtx && !specialCtx.allowDraw && homeScore === awayScore && !penalties) {
+        const composureEdge = ((player?.attributes?.composure || 55) - 55) * 0.005;
+        const winChance = Math.min(0.75, Math.max(0.32, 0.52 + composureEdge));
+        const wonPen = Math.random() < winChance;
+        const basePen = 3 + Math.floor(Math.random() * 3);
+        const penResult = wonPen
+          ? { myPen: basePen + 1, oppPen: basePen, won: true }
+          : { myPen: basePen, oppPen: basePen + 1, won: false };
+        setPenalties(penResult);
+        setCommentary((prev) => [
+          ...prev,
+          {
+            id: 'PEN_SHOOTOUT',
+            minute: 90,
+            type: wonPen ? 'GOAL' : 'WARNING',
+            text: `🎯 เสมอใน 90 นาที! ตัดสินด้วยการดวลจุดโทษ: ${currentClub?.short_name || ''} ${penResult.myPen} - ${penResult.oppPen} ${currentFixture?.opponentClub?.short_name || ''} (${wonPen ? 'ชนะดวลจุดโทษ!' : 'แพ้ดวลจุดโทษ'})`,
+          },
+        ]);
+      }
+    }
+  }, [status, specialCtx, homeScore, awayScore, penalties, player?.attributes?.composure, currentClub?.short_name, currentFixture?.opponentClub?.short_name]);
 
   const handleKickOff = () => {
     playWhistleShort();
@@ -605,6 +674,22 @@ export default function MatchSimulator() {
         : isStarter
           ? 90
           : 30;
+    if (isSpecialMatch) {
+      completeSpecialMatch({
+        homeScore,
+        awayScore,
+        goals,
+        assists,
+        rating: exactRating,
+        isMotm: postMatchPreview.isMotm,
+        penalties,
+        minutesPlayed,
+        yellowCards,
+        redCard,
+        mentality,
+      });
+      return;
+    }
     completeMatch({
       homeScore,
       awayScore,
@@ -697,8 +782,21 @@ export default function MatchSimulator() {
         {/* Top Broadcast Scoreboard */}
         <div className="pitch-hero text-white rounded-2xl p-4 sm:p-5 shadow-md border border-emerald-500/20">
           <div className="flex items-center justify-between text-[11px] text-slate-400 mb-3">
-            <span className="font-semibold">
-              แมตช์ลีกนัดที่ {currentFixture.round} / 18 • สัปดาห์ที่ {currentFixture.week}
+            <span className="font-semibold inline-flex items-center gap-2">
+              {specialCtx?.competitionLogoUrl && (
+                <span className="w-5 h-5 rounded bg-white/95 p-0.5 inline-flex items-center justify-center shrink-0">
+                  <img
+                    src={specialCtx.competitionLogoUrl}
+                    alt={specialCtx.shortBadge}
+                    className="w-full h-full object-contain"
+                  />
+                </span>
+              )}
+              <span>
+                {specialCtx
+                  ? specialCtx.title
+                  : `แมตช์ลีกนัดที่ ${currentFixture.round} / 18 • สัปดาห์ที่ ${currentFixture.week}`}
+              </span>
             </span>
             <span className="inline-flex items-center gap-1.5 font-stat font-bold text-emerald-400">
               <span
@@ -814,8 +912,8 @@ export default function MatchSimulator() {
           )}
         </div>
 
-        {/* Tactical Fit + Squad Rival Briefing Strip */}
-        {!isUnavailable && (
+        {/* Tactical Fit + Squad Rival Briefing Strip (Club League & Continental Cup) */}
+        {!isUnavailable && !isNationalMatch && (
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
             {/* Tactical Style Fit Card */}
             <div className="md:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex items-center justify-between gap-3">
@@ -1496,13 +1594,13 @@ export default function MatchSimulator() {
               <div className="flex items-center justify-between gap-2 mb-3">
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded bg-white/10 text-emerald-300 border border-emerald-400/30">
-                    FULL TIME • นัดที่ {currentFixture.round}
+                    FULL TIME • {specialCtx ? specialCtx.shortBadge : `นัดที่ ${currentFixture.round}`}
                   </span>
                   <span
                     className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded ${
-                      playerTeamScore > oppTeamScore
+                      teamResult === 'WIN'
                         ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40'
-                        : playerTeamScore < oppTeamScore
+                        : teamResult === 'LOSS'
                           ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40'
                           : 'bg-slate-500/30 text-slate-200 border border-white/20'
                     }`}
@@ -1538,10 +1636,17 @@ export default function MatchSimulator() {
                   </div>
                 </div>
 
-                <div className="font-display font-extrabold text-4xl sm:text-5xl tracking-tight px-3 shrink-0 flex items-center gap-2">
-                  <span>{homeScore}</span>
-                  <span className="text-emerald-400/60 text-2xl">-</span>
-                  <span>{awayScore}</span>
+                <div className="text-center px-3 shrink-0">
+                  <div className="font-display font-extrabold text-4xl sm:text-5xl tracking-tight flex items-center justify-center gap-2">
+                    <span>{homeScore}</span>
+                    <span className="text-emerald-400/60 text-2xl">-</span>
+                    <span>{awayScore}</span>
+                  </div>
+                  {penalties && (
+                    <span className="inline-block mt-1 text-[10px] font-stat font-extrabold px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40">
+                      จุดโทษ {penalties.myPen} - {penalties.oppPen}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-end gap-2.5 min-w-0 flex-1 text-right">
@@ -1770,7 +1875,11 @@ export default function MatchSimulator() {
                 <span>
                   {needsInterviewAction
                     ? 'เลือกคำตอบให้สัมภาษณ์สื่อ (หรือกดเดินผ่านสื่อ) เพื่อไปต่อ'
-                    : 'ยืนยันผลการแข่งขัน & กลับหน้าหลัก'}
+                    : specialCtx?.type === 'WORLD_CUP'
+                      ? 'ยืนยันผลการแข่งขัน & กลับสู่ฟุตบอลโลก'
+                      : specialCtx?.type === 'CONTINENTAL_CUP'
+                        ? 'ยืนยันผลการแข่งขัน & ดูสายการแข่งขันถ้วยทวีป'
+                        : 'ยืนยันผลการแข่งขัน & กลับหน้าหลัก'}
                 </span>
               </button>
             </div>

@@ -1,45 +1,14 @@
-import { useState } from 'react';
-import {
-  ArrowRight,
-  Award,
-  Flame,
-  Globe,
-  Shield,
-  Sparkles,
-  Swords,
-  Trophy,
-} from 'lucide-react';
+import { ArrowRight, Play } from 'lucide-react';
 import { WORLD_CUP_OUTCOME_LABELS } from '../engine/worldCupEngine';
 import { useGame } from '../context/GameContext';
 
-const APPROACHES = [
-  {
-    id: 'ATTACKING',
-    title: 'เปิดเกมรุกเต็มสูบ',
-    desc: 'เพิ่มโอกาสทำประตูสูง แต่เสี่ยงโดนสวนกลับ',
-    icon: Flame,
-  },
-  {
-    id: 'BALANCED',
-    title: 'สมดุลตามแท็คติกโค้ช',
-    desc: 'คุมจังหวะรุก-รับอย่างลงตัว เหมาะกับทุกคู่แข่ง',
-    icon: Swords,
-  },
-  {
-    id: 'DISCIPLINED',
-    title: 'เน้นวินัยเกมรับและโต้กลับ',
-    desc: 'ลดโอกาสเสียประตู เหมาะเมื่อเจอทีมแกร่งกว่า',
-    icon: Shield,
-  },
-];
-
 export default function WorldCupTournament() {
-  const { state, playWorldCupMatch, finishWorldCupAndContinue } = useGame();
+  const { state, startWorldCupMatch, finishWorldCupAndContinue } = useGame();
   const { player, activeWorldCup: wc } = state;
-  const [lastMatch, setLastMatch] = useState(null);
 
   if (!player || !wc) return null;
 
+  const lastMatch = wc.matchesLog?.[0] || null;
   const isComplete = wc.stage === 'COMPLETE';
   const stageTitles = {
     INTER_PLAYOFF: 'รอบเพลย์ออฟข้ามทวีป (Inter-Confederation Play-Off)',
@@ -51,9 +20,8 @@ export default function WorldCupTournament() {
     FINAL: '🏆 รอบชิงชนะเลิศฟุตบอลโลก (FIFA World Cup Final)',
   };
 
-  const handlePlay = (approachId) => {
-    const res = playWorldCupMatch(approachId);
-    if (res) setLastMatch(res);
+  const handlePlay = () => {
+    startWorldCupMatch();
   };
 
   return (
@@ -133,30 +101,19 @@ export default function WorldCupTournament() {
                 </div>
               </div>
 
-              <div className="space-y-2.5">
-                <p className="text-xs font-bold text-slate-700">เลือกแผนการเล่นสำหรับนัดนี้:</p>
-                {APPROACHES.map((ap) => {
-                  const Icon = ap.icon;
-                  return (
-                    <button
-                      key={ap.id}
-                      type="button"
-                      onClick={() => handlePlay(ap.id)}
-                      className="w-full text-left p-4 rounded-2xl border border-slate-200 hover:border-emerald-600 hover:bg-emerald-50/50 transition-all flex items-center justify-between gap-3 cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 group-hover:bg-emerald-600 group-hover:text-white text-slate-700 flex items-center justify-center transition-colors shrink-0">
-                          
-                        </div>
-                        <div>
-                          <p className="text-sm font-extrabold text-slate-900">{ap.title}</p>
-                          <p className="text-xs text-slate-500">{ap.desc}</p>
-                        </div>
-                      </div>
-                      <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 shrink-0" />
-                    </button>
-                  );
-                })}
+              <div className="space-y-3">
+                <p className="text-xs text-slate-500">
+                  ลงสนามแข่งขันเต็มรูปแบบพร้อมเรดาร์สนาม 2D และจังหวะสำคัญ
+                  {wc.stage !== 'GROUP' ? ' (รอบน็อกเอาต์: หากเสมอใน 90 นาทีจะตัดสินด้วยการดวลจุดโทษ)' : ''}
+                </p>
+                <button
+                  type="button"
+                  onClick={handlePlay}
+                  className="w-full py-3.5 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>ลงสนามแข่งขันจริง (Kick-Off)</span>
+                </button>
               </div>
             </section>
 

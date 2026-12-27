@@ -492,9 +492,10 @@ function applyMatchToGroupRow(table, teamAId, teamBId, goalsA, goalsB) {
 }
 
 /**
- * Advances the active World Cup tournament by playing the current match.
+ * Advances the active World Cup tournament by playing the current match
+ * (supports an externally played live MatchSimulator result via `liveResult`).
  */
-export function playWorldCupStep(tournament, player, approach = 'BALANCED') {
+export function playWorldCupStep(tournament, player, approach = 'BALANCED', liveResult = null) {
   if (!tournament || tournament.stage === 'COMPLETE') return { tournament, matchResult: null };
 
   const stageLabels = {
@@ -508,14 +509,35 @@ export function playWorldCupStep(tournament, player, approach = 'BALANCED') {
   };
 
   const allowDraw = tournament.stage === 'GROUP';
-  const matchResult = simulateInternationalMatch({
-    player,
-    playerNation: tournament.playerNation,
-    opponentNation: tournament.currentOpponent,
-    approach,
-    stageLabel: stageLabels[tournament.stage] || 'ฟุตบอลโลก',
-    allowDraw,
-  });
+  const stageLabel = stageLabels[tournament.stage] || 'ฟุตบอลโลก';
+  const matchResult = liveResult
+    ? {
+        stageLabel,
+        playerNation: tournament.playerNation,
+        opponentNation: tournament.currentOpponent,
+        myGoals: liveResult.myGoals ?? 0,
+        oppGoals: liveResult.oppGoals ?? 0,
+        decidedByPenalties: Boolean(liveResult.decidedByPenalties),
+        penaltyScore: liveResult.penaltyScore || null,
+        result: liveResult.won ? 'WIN' : liveResult.drew ? 'DRAW' : 'LOSS',
+        won: Boolean(liveResult.won),
+        drew: Boolean(liveResult.drew),
+        playerGoals: liveResult.playerGoals ?? 0,
+        playerAssists: liveResult.playerAssists ?? 0,
+        rating: Number((liveResult.rating ?? 6.5).toFixed(1)),
+        isMotm: Boolean(liveResult.isMotm),
+        fatigueGain: liveResult.fatigueGain ?? 9,
+        hypeGain: (liveResult.won ? 4 : 1) + (liveResult.playerGoals ?? 0) * 3 + (liveResult.isMotm ? 3 : 0),
+        moraleDelta: liveResult.won ? 6 : liveResult.drew ? 2 : -4,
+      }
+    : simulateInternationalMatch({
+        player,
+        playerNation: tournament.playerNation,
+        opponentNation: tournament.currentOpponent,
+        approach,
+        stageLabel,
+        allowDraw,
+      });
 
   const nextStats = {
     matches: tournament.tournamentStats.matches + 1,

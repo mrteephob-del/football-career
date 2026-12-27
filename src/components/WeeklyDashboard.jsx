@@ -98,7 +98,8 @@ export default function WeeklyDashboard({ mode = 'HOME' }) {
     performRehabWeek,
     proceedWeekOrMatch,
     resolveWeeklyDilemma,
-    playInternationalQualifier,
+    startInternationalQualifierMatch,
+    startContinentalCupMatch,
     declineInternationalCallUp,
     dismissIntlMatchResult,
     setActiveTab,
@@ -212,7 +213,7 @@ export default function WeeklyDashboard({ mode = 'HOME' }) {
       {state.pendingIntlCallUp && (
         <InternationalCallUpModal
           callUp={state.pendingIntlCallUp}
-          onPlay={playInternationalQualifier}
+          onPlay={startInternationalQualifierMatch}
           onDecline={declineInternationalCallUp}
         />
       )}
@@ -295,7 +296,7 @@ export default function WeeklyDashboard({ mode = 'HOME' }) {
           </div>
           <button
             type="button"
-            onClick={() => setActiveTab('LEAGUE')}
+            onClick={startContinentalCupMatch}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer shrink-0"
           >
             <Play className="w-3.5 h-3.5 fill-current" />

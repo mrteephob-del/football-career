@@ -136,16 +136,26 @@ export default function LeagueHub() {
     dbVersion,
     openClubProfile,
     continentalCupReadyRound,
-    playContinentalCupRound,
+    startContinentalCupMatch,
+    dismissCupMatchResult,
   } = useGame();
-  const { player, leagueTable, aiScorers, schedule, week, season = 1, continentalCup } = state;
+  const {
+    player,
+    leagueTable,
+    aiScorers,
+    schedule,
+    week,
+    season = 1,
+    continentalCup,
+    lastCupMatchResult,
+  } = state;
 
-  const [viewMode, setViewMode] = useState(continentalCupReadyRound ? 'CONTINENTAL' : 'MY_LEAGUE'); // 'MY_LEAGUE' | 'CONTINENTAL' | 'WORLD_PYRAMID'
+  const [viewMode, setViewMode] = useState(
+    continentalCupReadyRound || lastCupMatchResult ? 'CONTINENTAL' : 'MY_LEAGUE'
+  ); // 'MY_LEAGUE' | 'CONTINENTAL' | 'WORLD_PYRAMID'
   const [selectedRegion, setSelectedRegion] = useState('UEFA');
   const [expandedLeagues, setExpandedLeagues] = useState({});
   const [inspectedWorldLeague, setInspectedWorldLeague] = useState(null); // { league, country }
-  const [cupApproach, setCupApproach] = useState('BALANCED');
-  const [lastCupResult, setLastCupResult] = useState(null);
 
   const inspectedWorldTable = useMemo(() => {
     if (!inspectedWorldLeague?.league) return [];
@@ -510,8 +520,7 @@ export default function LeagueHub() {
         const canPlayNow = Boolean(activeRound && !activeRound.played && week >= activeRound.unlockWeek);
 
         const handlePlayCup = () => {
-          const res = playContinentalCupRound(cupApproach);
-          if (res) setLastCupResult(res);
+          startContinentalCupMatch();
         };
 
         const confId =
@@ -621,41 +630,40 @@ export default function LeagueHub() {
             </section>
 
             {/* Latest Cup Match Result Banner */}
-            {lastCupResult && (
+            {lastCupMatchResult && (
               <div
                 className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
-                  lastCupResult.won
+                  lastCupMatchResult.won
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
                     : 'bg-rose-50 border-rose-200 text-rose-950'
                 }`}
               >
                 <div className="flex items-start gap-3">
-                  {lastCupResult.won ? null : null}
                   <div className="text-xs sm:text-sm space-y-0.5">
                     <p className="font-extrabold">
-                      {lastCupResult.isChampion
+                      {lastCupMatchResult.isChampion
                         ? `🏆 แชมป์ ${continentalCup.name}!`
-                        : `${lastCupResult.round.label}: ${currentClub.short_name} ${lastCupResult.roundResult.myGoals} - ${lastCupResult.roundResult.oppGoals} ${lastCupResult.round.opponent.short_name}`}
-                      {lastCupResult.roundResult.penalties && (
+                        : `${lastCupMatchResult.round.label}: ${currentClub.short_name} ${lastCupMatchResult.roundResult.myGoals} - ${lastCupMatchResult.roundResult.oppGoals} ${lastCupMatchResult.round.opponent.short_name}`}
+                      {lastCupMatchResult.roundResult.penalties && (
                         <span className="ml-1.5 font-stat">
-                          (จุดโทษ {lastCupResult.roundResult.penalties.myPen}-
-                          {lastCupResult.roundResult.penalties.oppPen})
+                          (จุดโทษ {lastCupMatchResult.roundResult.penalties.myPen}-
+                          {lastCupMatchResult.roundResult.penalties.oppPen})
                         </span>
                       )}
                     </p>
                     <p className="text-xs opacity-85">
-                      เรตติ้ง <strong className="font-stat">{lastCupResult.roundResult.rating.toFixed(1)}</strong> (
-                      {lastCupResult.roundResult.playerGoals} ประตู, {lastCupResult.roundResult.playerAssists} แอสซิสต์) • ผู้ติดตาม{' '}
-                      <strong className="font-stat">{formatFollowerDelta(lastCupResult.followersDelta)}</strong>
-                      {lastCupResult.prizeMoney > 0 && (
-                        <> • เงินรางวัล +{formatCurrency(lastCupResult.prizeMoney, currencySymbol)}</>
+                      เรตติ้ง <strong className="font-stat">{lastCupMatchResult.roundResult.rating.toFixed(1)}</strong> (
+                      {lastCupMatchResult.roundResult.playerGoals} ประตู, {lastCupMatchResult.roundResult.playerAssists} แอสซิสต์) • ผู้ติดตาม{' '}
+                      <strong className="font-stat">{formatFollowerDelta(lastCupMatchResult.followersDelta)}</strong>
+                      {lastCupMatchResult.prizeMoney > 0 && (
+                        <> • เงินรางวัล +{formatCurrency(lastCupMatchResult.prizeMoney, currencySymbol)}</>
                       )}
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setLastCupResult(null)}
+                  onClick={dismissCupMatchResult}
                   className="text-xs font-bold opacity-60 hover:opacity-100 cursor-pointer"
                 >
                   ปิด
@@ -739,44 +747,25 @@ export default function LeagueHub() {
 
             {/* Matchday Action Control when Ready */}
             {continentalCup.status === 'ACTIVE' && activeRound && (
-              <section className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
+              <section className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className="text-sm font-extrabold text-slate-900">
                       โปรแกรมถัดไป: {activeRound.label} พบ {activeRound.opponent.name}
                     </h4>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      ลงสนามแข่งขันเต็มรูปแบบ พร้อมเรดาร์สนาม 2D จังหวะสำคัญ และดวลจุดโทษหากเสมอใน 90 นาที
+                    </p>
                   </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2.5">
-                  {[
-                    { id: 'ATTACKING', label: '🔥 บุกแหลก', desc: 'ยิงเยอะขึ้น แต่เสียแรงมาก' },
-                    { id: 'BALANCED', label: '⚖️ สมดุล', desc: 'คุมเกมรุก-รับมาตรฐาน' },
-                    { id: 'COUNTER', label: '🛡️ รับโต้กลับ', desc: 'เกมรับเหนียว ประหยัดแรง' },
-                  ].map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setCupApproach(t.id)}
-                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                        cupApproach === t.id
-                          ? 'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-500/30'
-                          : 'border-slate-200 bg-slate-50 hover:border-slate-300'
-                      }`}
-                    >
-                      <p className="text-xs font-extrabold text-slate-900">{t.label}</p>
-                      <p className="text-[10px] text-slate-500 mt-0.5">{t.desc}</p>
-                    </button>
-                  ))}
                 </div>
 
                 <button
                   type="button"
                   disabled={!canPlayNow}
                   onClick={handlePlayCup}
-                  className={`w-full py-3 px-5 rounded-xl text-sm font-extrabold inline-flex items-center justify-center gap-2 ${
+                  className={`w-full py-3.5 px-5 rounded-xl text-sm font-extrabold inline-flex items-center justify-center gap-2 ${
                     canPlayNow
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-sm'
                       : 'bg-slate-100 text-slate-400 cursor-not-allowed'
                   }`}
                 >
@@ -786,10 +775,7 @@ export default function LeagueHub() {
                       <span>ลงสนามศึก {continentalCup.shortName} ({activeRound.label})</span>
                     </>
                   ) : (
-                    <>
-                      
-                      <span>จะเปิดแข่งขันในสัปดาห์ที่ {activeRound.unlockWeek} (ปัจจุบันสัปดาห์ {week})</span>
-                    </>
+                    <span>จะเปิดแข่งขันในสัปดาห์ที่ {activeRound.unlockWeek} (ปัจจุบันสัปดาห์ {week})</span>
                   )}
                 </button>
               </section>

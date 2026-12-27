@@ -94,9 +94,30 @@ import {
   publishServerEvent,
   recordSeasonHistory,
 } from '../lib/supabaseClient';
+import {
+  FIFA_WORLD_CUP_LOGO_URL,
+  resolveContinentalCupLogoUrl,
+  resolveNationalTeamLogoUrl,
+} from '../data/packs/clubLogos';
 
 const STORAGE_KEY = 'pitchpath_football_career_v1';
 const THEME_STORAGE_KEY = 'pitchpath_ui_theme_v2';
+
+function nationToClubShape(nation, isPlayerTeam = false) {
+  if (!nation) return null;
+  const logoUrl = resolveNationalTeamLogoUrl(nation.id);
+  return {
+    id: `NAT_${nation.id}`,
+    name: `ทีมชาติ${nation.name}`,
+    short_name: nation.id,
+    primary_color: isPlayerTeam ? '#059669' : '#1E3A8A',
+    reputation: nation.strength || 75,
+    logo_url: logoUrl || null,
+    tactic_style: 'BALANCED',
+    isNationalTeam: true,
+    flag: nation.flag || '🏳️',
+  };
+}
 
 const DEFAULT_STATE = {
   phase: 'CREATION', // 'CREATION' | 'TRIALS' | 'DASHBOARD' | 'MATCH' | 'END_OF_SEASON' | 'WORLD_CUP'
@@ -118,6 +139,8 @@ const DEFAULT_STATE = {
   pendingDilemma: null,
   pendingIntlCallUp: null,
   lastIntlMatchResult: null,
+  lastCupMatchResult: null,
+  activeMatchContext: null, // { type: 'CONTINENTAL_CUP'|'INTL_QUALIFIER'|'WORLD_CUP', title, shortBadge, competitionLogoUrl, allowDraw, homeClub, awayClub, opponentClub, isHome, roundLabel }
   activeWorldCup: null,
   continentalCup: null,
   transferOffers: [],
@@ -2551,6 +2574,382 @@ export function GameProvider({ children }) {
     [authUser?.id]
   );
 
+  const dismissCupMatchResult = useCallback(() => {
+    setState((prev) => ({ ...prev, lastCupMatchResult: null }));
+  }, []);
+
+  // ==================== UNIFIED LIVE MATCH LAUNCHERS (CUP / QUALIFIER / WORLD CUP) ====================
+  const startContinentalCupMatch = useCallback(() => {
+    setState((prev) => {
+      if (!prev.player || !prev.continentalCup || prev.continentalCup.status !== 'ACTIVE') {
+        return prev;
+      }
+      const round = prev.continentalCup.rounds[prev.continentalCup.currentRoundIndex];
+      if (!round || round.played || prev.week < round.unlockWeek || !round.opponent) {
+        return prev;
+      }
+      const myClub = prev.player.club_id ? getClubById(prev.player.club_id) : null;
+      const oppClub = getClubById(round.opponent.id) || round.opponent;
+      if (!myClub || !oppClub) return prev;
+
+      const cupLogoUrl = resolveContinentalCupLogoUrl(prev.continentalCup.confederationId || 'UEFA');
+      return {
+        ...prev,
+        phase: 'MATCH',
+        activeMatchContext: {
+          type: 'CONTINENTAL_CUP',
+          title: `${prev.continentalCup.name} • ${round.label}`,
+          shortBadge: `${prev.continentalCup.shortName} • ${round.shortLabel}`,
+          competitionLogoUrl: cupLogoUrl,
+          allowDraw: false,
+          isHome: true,
+          homeClub: myClub,
+          awayClub: oppClub,
+          opponentClub: oppClub,
+          roundLabel: round.label,
+        },
+      };
+    });
+  }, []);
+
+  const startInternationalQualifierMatch = useCallback(() => {
+    setState((prev) => {
+      if (!prev.player || !prev.pendingIntlCallUp) return prev;
+      const callUp = prev.pendingIntlCallUp;
+      const homeClub = nationToClubShape(callUp.playerNation, true);
+      const awayClub = nationToClubShape(callUp.opponentNation, false);
+      return {
+        ...prev,
+        phase: 'MATCH',
+        activeMatchContext: {
+          type: 'INTL_QUALIFIER',
+          title: `${callUp.title} • ${callUp.dateFormatted}`,
+          shortBadge: 'FIFA QUALIFIER',
+          competitionLogoUrl: FIFA_WORLD_CUP_LOGO_URL,
+          allowDraw: true,
+          isHome: true,
+          homeClub,
+          awayClub,
+          opponentClub: awayClub,
+          roundLabel: 'รอบคัดเลือกฟุตบอลโลก',
+        },
+      };
+    });
+  }, []);
+
+  const startWorldCupMatch = useCallback(() => {
+    setState((prev) => {
+      if (!prev.player || !prev.activeWorldCup || prev.activeWorldCup.stage === 'COMPLETE') {
+        return prev;
+      }
+      const wc = prev.activeWorldCup;
+      const stageTitles = {
+        INTER_PLAYOFF: 'รอบเพลย์ออฟข้ามทวีป',
+        GROUP: `รอบแบ่งกลุ่ม นัดที่ ${wc.groupMatchIndex + 1}/3`,
+        R32: 'รอบ 32 ทีมสุดท้าย',
+        R16: 'รอบ 16 ทีมสุดท้าย',
+        QF: 'รอบ 8 ทีมสุดท้าย',
+        SF: 'รอบรองชนะเลิศ',
+        FINAL: 'รอบชิงชนะเลิศฟุตบอลโลก',
+      };
+      const stageLabel = stageTitles[wc.stage] || wc.stage;
+      const homeClub = nationToClubShape(wc.playerNation, true);
+      const awayClub = nationToClubShape(wc.currentOpponent, false);
+      return {
+        ...prev,
+        phase: 'MATCH',
+        activeMatchContext: {
+          type: 'WORLD_CUP',
+          title: `FIFA World Cup ${wc.year} • ${stageLabel}`,
+          shortBadge: `WORLD CUP ${wc.year}`,
+          competitionLogoUrl: FIFA_WORLD_CUP_LOGO_URL,
+          allowDraw: wc.stage === 'GROUP',
+          isHome: true,
+          homeClub,
+          awayClub,
+          opponentClub: awayClub,
+          roundLabel: stageLabel,
+        },
+      };
+    });
+  }, []);
+
+  const completeSpecialMatch = useCallback(
+    (liveData) => {
+      let postReturnTab = null;
+      let isChampFlag = false;
+
+      setState((prev) => {
+        const ctx = prev.activeMatchContext;
+        if (!prev.player || !ctx) return { ...prev, activeMatchContext: null, phase: 'DASHBOARD' };
+
+        const myGoals = ctx.isHome ? liveData.homeScore : liveData.awayScore;
+        const oppGoals = ctx.isHome ? liveData.awayScore : liveData.homeScore;
+        const penalties = liveData.penalties || null;
+        const won = penalties
+          ? penalties.myPen > penalties.oppPen
+          : myGoals > oppGoals;
+        const drew = !penalties && myGoals === oppGoals;
+        const rating = Number((liveData.rating ?? 6.5).toFixed(1));
+        const isMotm = Boolean(liveData.isMotm);
+        const playerGoals = liveData.goals ?? 0;
+        const playerAssists = liveData.assists ?? 0;
+        const minutesPlayed = liveData.minutesPlayed ?? 90;
+        const yellowCards = liveData.yellowCards ?? 0;
+        const redCard = Boolean(liveData.redCard);
+
+        // 1) CONTINENTAL CUP (UCL / ACL / Libertadores / etc.)
+        if (ctx.type === 'CONTINENTAL_CUP' && prev.continentalCup?.status === 'ACTIVE') {
+          const club = prev.player.club_id ? getClubById(prev.player.club_id) : null;
+          const league = club?.league_id
+            ? getLeagueById(club.league_id)
+            : getLeagueById(prev.leagueId);
+          const sim = simulateContinentalCupMatch({
+            tournament: prev.continentalCup,
+            player: prev.player,
+            club,
+            league,
+            approach: liveData.mentality || 'BALANCED',
+            liveResult: {
+              myGoals,
+              oppGoals,
+              penalties,
+              won,
+              playerGoals,
+              playerAssists,
+              rating,
+              isMotm,
+            },
+          });
+          if (!sim) {
+            postReturnTab = 'LEAGUE';
+            return { ...prev, activeMatchContext: null, phase: 'DASHBOARD' };
+          }
+          isChampFlag = Boolean(sim.isChampion);
+          postReturnTab = 'LEAGUE';
+
+          const trophies = ensureTrophies(prev.player);
+          const nextClubList = sim.isChampion
+            ? [
+                {
+                  id: `${prev.continentalCup.trophyId}_S${prev.season}`,
+                  title: prev.continentalCup.trophyName,
+                  clubName: club?.name || prev.continentalCup.clubName,
+                  season: prev.season,
+                  seasonTag: prev.continentalCup.seasonLabel,
+                },
+                ...(trophies.club || []),
+              ]
+            : trophies.club || [];
+
+          const dateStr = getGameDate(prev.season, prev.week).formatted;
+          const penStr = penalties ? ` (จุดโทษ ${penalties.myPen}-${penalties.oppPen})` : '';
+          const newsText = sim.isChampion
+            ? `${prev.continentalCup.icon} แชมป์ ${prev.continentalCup.name}! ${club?.short_name || ''} ชนะ ${sim.round.opponent.name} ${myGoals}-${oppGoals}${penStr}!`
+            : `${prev.continentalCup.icon} ${prev.continentalCup.shortName} ${sim.round.label}: ${club?.short_name || ''} ${myGoals}-${oppGoals}${penStr} ${sim.round.opponent.short_name} (${sim.won ? 'เข้ารอบ!' : 'ตกรอบ'})`;
+
+          if (sim.isChampion && authUser?.id) {
+            publishServerEvent({
+              userId: authUser.id,
+              playerName: prev.player.name,
+              nationalityId: prev.player.nationality_id,
+              eventType: 'TROPHY',
+              headline: `คว้าแชมป์ ${prev.continentalCup.name} กับ ${club?.name || ''} (ชนะ ${sim.round.opponent.name} ${myGoals}-${oppGoals}${penStr})!`,
+              clubId: club?.id || null,
+              clubName: club?.name || '',
+              season: prev.season,
+            }).catch(() => {});
+          }
+
+          const updatedPlayer = {
+            ...prev.player,
+            money: (prev.player.money || 0) + (sim.prizeMoney || 0),
+            fatigue: clamp((prev.player.fatigue ?? 15) + sim.fatigueGain, 0, 100),
+            morale: clamp((prev.player.morale ?? 75) + (sim.isChampion ? 18 : sim.won ? 8 : -7), 0, 100),
+            followers: Math.max(50, Math.round((prev.player.followers ?? 250) + sim.followersDelta)),
+            reputation: clamp((prev.player.reputation ?? 12) + sim.reputationDelta, 0, 100),
+            career_stats: {
+              ...prev.player.career_stats,
+              matches: (prev.player.career_stats?.matches || 0) + 1,
+              starts: (prev.player.career_stats?.starts || 0) + 1,
+              minutes_played: (prev.player.career_stats?.minutes_played || 0) + minutesPlayed,
+              goals: (prev.player.career_stats?.goals || 0) + playerGoals,
+              assists: (prev.player.career_stats?.assists || 0) + playerAssists,
+              yellow_cards: (prev.player.career_stats?.yellow_cards || 0) + yellowCards,
+              red_cards: (prev.player.career_stats?.red_cards || 0) + (redCard ? 1 : 0),
+              wins: (prev.player.career_stats?.wins || 0) + (sim.won ? 1 : 0),
+              losses: (prev.player.career_stats?.losses || 0) + (sim.won ? 0 : 1),
+            },
+            trophies: { ...trophies, club: nextClubList },
+            social_feed: [
+              {
+                id: Date.now() + 21,
+                date: dateStr,
+                followersDelta: sim.followersDelta,
+                reputationDelta: sim.reputationDelta,
+                note: sim.isChampion
+                  ? `🏆 โลกฟุตบอลสะเทือน! คว้าแชมป์ ${prev.continentalCup.name} ผู้ติดตาม ${formatFollowerDelta(sim.followersDelta)}`
+                  : `${prev.continentalCup.icon} ลงเตะ ${prev.continentalCup.shortName} ${sim.round.shortLabel} (${rating.toFixed(1)}) ผู้ติดตาม ${formatFollowerDelta(sim.followersDelta)}`,
+              },
+              ...(prev.player.social_feed || []),
+            ].slice(0, 12),
+          };
+
+          return {
+            ...prev,
+            phase: 'DASHBOARD',
+            activeMatchContext: null,
+            continentalCup: sim.updatedTournament,
+            lastCupMatchResult: sim,
+            player: updatedPlayer,
+            newsFeed: [
+              {
+                id: Date.now(),
+                week: prev.week,
+                season: prev.season,
+                date: dateStr,
+                type: sim.won ? 'SUCCESS' : 'WARNING',
+                text: newsText,
+              },
+              ...prev.newsFeed,
+            ].slice(0, 20),
+            lastSavedAt: new Date().toISOString(),
+          };
+        }
+
+        // 2) INTERNATIONAL WORLD CUP QUALIFIER
+        if (ctx.type === 'INTL_QUALIFIER' && prev.pendingIntlCallUp) {
+          const callUp = prev.pendingIntlCallUp;
+          const res = {
+            stageLabel: 'ฟุตบอลโลกรอบคัดเลือก',
+            playerNation: callUp.playerNation,
+            opponentNation: callUp.opponentNation,
+            myGoals,
+            oppGoals,
+            decidedByPenalties: false,
+            penaltyScore: null,
+            result: won ? 'WIN' : drew ? 'DRAW' : 'LOSS',
+            won,
+            drew,
+            playerGoals,
+            playerAssists,
+            rating,
+            isMotm,
+            fatigueGain: 8,
+            hypeGain: (won ? 4 : 1) + playerGoals * 3 + (isMotm ? 3 : 0),
+            moraleDelta: won ? 6 : drew ? 2 : -4,
+          };
+
+          const intl = ensureInternationalState(prev.player);
+          const ptsGain = won ? 3 : drew ? 1 : 0;
+          const logEntry = {
+            id: Date.now(),
+            date: callUp.dateFormatted,
+            season: prev.season,
+            stage: 'รอบคัดเลือกฟุตบอลโลก',
+            opponent: callUp.opponentNation.name,
+            opponentFlag: callUp.opponentNation.flag,
+            score: `${myGoals} - ${oppGoals}`,
+            result: res.result,
+            goals: playerGoals,
+            assists: playerAssists,
+            rating,
+          };
+
+          const intlFame = calculateMilestoneFameImpact(prev.player, 'INTL_QUALIFIER', {
+            won,
+            goals: playerGoals,
+          });
+
+          const updatedPlayer = {
+            ...prev.player,
+            fatigue: clamp((prev.player.fatigue ?? 15) + res.fatigueGain, 0, 100),
+            morale: clamp((prev.player.morale ?? 75) + res.moraleDelta, 0, 100),
+            media_hype: clamp((prev.player.media_hype ?? 15) + res.hypeGain, 0, 100),
+            followers: Math.max(50, Math.round((prev.player.followers ?? 250) + intlFame.followersDelta)),
+            reputation: clamp((prev.player.reputation ?? 12) + intlFame.reputationDelta, 0, 100),
+            social_feed: [
+              {
+                id: Date.now() + 9,
+                date: callUp.dateFormatted,
+                followersDelta: intlFame.followersDelta,
+                reputationDelta: intlFame.reputationDelta,
+                note: `🌍 ลงรับใช้ทีมชาติ${callUp.playerNation.name} (${myGoals}-${oppGoals} ${callUp.opponentNation.name}) ผู้ติดตาม ${formatFollowerDelta(intlFame.followersDelta)}!`,
+              },
+              ...(prev.player.social_feed || []),
+            ].slice(0, 12),
+            international: {
+              ...intl,
+              caps: intl.caps + 1,
+              goals: intl.goals + playerGoals,
+              assists: intl.assists + playerAssists,
+              qualifiersPlayed: intl.qualifiersPlayed + 1,
+              qualifierWins: intl.qualifierWins + (won ? 1 : 0),
+              qualifierPoints: intl.qualifierPoints + ptsGain,
+              lastCallUpSeason: prev.season,
+              recentCapsLog: [logEntry, ...intl.recentCapsLog].slice(0, 12),
+            },
+          };
+
+          return {
+            ...prev,
+            phase: 'DASHBOARD',
+            activeMatchContext: null,
+            player: updatedPlayer,
+            pendingIntlCallUp: null,
+            lastIntlMatchResult: res,
+            newsFeed: [
+              {
+                id: Date.now(),
+                week: prev.week,
+                season: prev.season,
+                date: callUp.dateFormatted,
+                type: won ? 'SUCCESS' : 'INFO',
+                text: `🌍 ทีมชาติ${callUp.playerNation.name} ${myGoals}-${oppGoals} ${callUp.opponentNation.name} | เรตติ้ง ${rating.toFixed(1)} (${playerGoals}G ${playerAssists}A)`,
+              },
+              ...prev.newsFeed,
+            ].slice(0, 20),
+            lastSavedAt: new Date().toISOString(),
+          };
+        }
+
+        // 3) FIFA WORLD CUP TOURNAMENT MATCH
+        if (ctx.type === 'WORLD_CUP' && prev.activeWorldCup) {
+          const { tournament } = playWorldCupStep(prev.activeWorldCup, prev.player, 'BALANCED', {
+            myGoals,
+            oppGoals,
+            decidedByPenalties: Boolean(penalties),
+            penaltyScore: penalties ? `${penalties.myPen} - ${penalties.oppPen}` : null,
+            won,
+            drew,
+            playerGoals,
+            playerAssists,
+            rating,
+            isMotm,
+          });
+          if (tournament?.finalOutcome === 'CHAMPION') isChampFlag = true;
+          return {
+            ...prev,
+            phase: 'WORLD_CUP',
+            activeMatchContext: null,
+            activeWorldCup: tournament,
+            lastSavedAt: new Date().toISOString(),
+          };
+        }
+
+        return { ...prev, activeMatchContext: null, phase: 'DASHBOARD' };
+      });
+
+      if (postReturnTab) {
+        setActiveTab(postReturnTab);
+      }
+      if (isChampFlag) {
+        playTrophyFanfare();
+      }
+    },
+    [authUser?.id]
+  );
+
   const resetCareer = useCallback(() => {
     if (sessionMode === 'GOOGLE') {
       try {
@@ -2814,6 +3213,11 @@ export function GameProvider({ children }) {
     currentFixture,
     continentalCupReadyRound,
     playContinentalCupRound,
+    dismissCupMatchResult,
+    startContinentalCupMatch,
+    startInternationalQualifierMatch,
+    startWorldCupMatch,
+    completeSpecialMatch,
     createPlayer,
     updatePlayerAvatar,
     signTrialContract,

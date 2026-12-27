@@ -222,7 +222,7 @@ export function createContinentalTournament({
 }
 
 /**
- * Simulates the player's current Continental Cup Knockout Round (with Extra Time & Penalties on draw!).
+ * Simulates (or applies a live MatchSimulator result for) the player's current Continental Cup Knockout Round.
  */
 export function simulateContinentalCupMatch({
   tournament,
@@ -230,66 +230,83 @@ export function simulateContinentalCupMatch({
   club,
   league,
   approach = 'BALANCED', // 'ATTACKING' | 'BALANCED' | 'COUNTER'
+  liveResult = null, // Optional { myGoals, oppGoals, penalties, won, playerGoals, playerAssists, rating, isMotm, mentality }
 }) {
   if (!tournament || tournament.status !== 'ACTIVE') return null;
   const round = tournament.rounds[tournament.currentRoundIndex];
   if (!round || round.played || !round.opponent) return null;
 
-  const ovr = calculateOVR(player.attributes, player.position);
-  const myTeamStrength = (club?.reputation || 75) * 0.68 + ovr * 0.32;
-  const oppStrength = (round.opponent.reputation || 78) * 0.96 + round.roundIndex * 1.5;
-
-  const approachAttackMod = approach === 'ATTACKING' ? 0.35 : approach === 'COUNTER' ? -0.1 : 0.1;
-  const approachDefenseMod = approach === 'ATTACKING' ? 0.25 : approach === 'COUNTER' ? -0.25 : 0;
-  const diff = (myTeamStrength - oppStrength) / 14;
-
-  const expectedMyGoals = clamp(1.25 + diff + approachAttackMod + (Math.random() * 0.9 - 0.3), 0.2, 4.5);
-  const expectedOppGoals = clamp(1.15 - diff + approachDefenseMod + (Math.random() * 0.9 - 0.3), 0.2, 4.2);
-
-  let myGoals = Math.max(0, Math.round(expectedMyGoals + (Math.random() - 0.5) * 1.4));
-  let oppGoals = Math.max(0, Math.round(expectedOppGoals + (Math.random() - 0.5) * 1.4));
-
+  let myGoals;
+  let oppGoals;
   let penalties = null;
-  let won = myGoals > oppGoals;
-
-  // Knockout Draw -> Penalty Shootout!
-  if (myGoals === oppGoals) {
-    const composureEdge = ((player.attributes?.composure || 55) - 55) * 0.004;
-    const penWinChance = clamp(0.5 + diff * 0.08 + composureEdge, 0.32, 0.72);
-    won = Math.random() < penWinChance;
-    const basePen = 3 + Math.floor(Math.random() * 3); // 3-5
-    penalties = won
-      ? { myPen: basePen + 1, oppPen: basePen }
-      : { myPen: basePen, oppPen: basePen + 1 };
-  }
-
-  // Player individual contribution
-  const isAttacker = ['ST', 'LW', 'RW', 'CAM'].includes(player.position);
-  const isMid = ['CM', 'CDM', 'LM', 'RM'].includes(player.position);
+  let won;
   let playerGoals = 0;
   let playerAssists = 0;
+  let rating;
+  let isMotm;
 
-  for (let g = 0; g < myGoals; g++) {
-    const scoreProb = isAttacker ? 0.44 : isMid ? 0.22 : 0.08;
-    const assistProb = isAttacker ? 0.24 : isMid ? 0.34 : 0.14;
-    const roll = Math.random();
-    if (roll < scoreProb) playerGoals += 1;
-    else if (roll < scoreProb + assistProb) playerAssists += 1;
+  if (liveResult) {
+    myGoals = liveResult.myGoals ?? 0;
+    oppGoals = liveResult.oppGoals ?? 0;
+    penalties = liveResult.penalties || null;
+    won = typeof liveResult.won === 'boolean' ? liveResult.won : myGoals > oppGoals;
+    playerGoals = liveResult.playerGoals ?? 0;
+    playerAssists = liveResult.playerAssists ?? 0;
+    rating = Number((liveResult.rating ?? 6.5).toFixed(1));
+    isMotm = Boolean(liveResult.isMotm);
+  } else {
+    const ovr = calculateOVR(player.attributes, player.position);
+    const myTeamStrength = (club?.reputation || 75) * 0.68 + ovr * 0.32;
+    const oppStrength = (round.opponent.reputation || 78) * 0.96 + round.roundIndex * 1.5;
+
+    const approachAttackMod = approach === 'ATTACKING' ? 0.35 : approach === 'COUNTER' ? -0.1 : 0.1;
+    const approachDefenseMod = approach === 'ATTACKING' ? 0.25 : approach === 'COUNTER' ? -0.25 : 0;
+    const diff = (myTeamStrength - oppStrength) / 14;
+
+    const expectedMyGoals = clamp(1.25 + diff + approachAttackMod + (Math.random() * 0.9 - 0.3), 0.2, 4.5);
+    const expectedOppGoals = clamp(1.15 - diff + approachDefenseMod + (Math.random() * 0.9 - 0.3), 0.2, 4.2);
+
+    myGoals = Math.max(0, Math.round(expectedMyGoals + (Math.random() - 0.5) * 1.4));
+    oppGoals = Math.max(0, Math.round(expectedOppGoals + (Math.random() - 0.5) * 1.4));
+    won = myGoals > oppGoals;
+
+    // Knockout Draw -> Penalty Shootout!
+    if (myGoals === oppGoals) {
+      const composureEdge = ((player.attributes?.composure || 55) - 55) * 0.004;
+      const penWinChance = clamp(0.5 + diff * 0.08 + composureEdge, 0.32, 0.72);
+      won = Math.random() < penWinChance;
+      const basePen = 3 + Math.floor(Math.random() * 3); // 3-5
+      penalties = won
+        ? { myPen: basePen + 1, oppPen: basePen }
+        : { myPen: basePen, oppPen: basePen + 1 };
+    }
+
+    // Player individual contribution
+    const isAttacker = ['ST', 'CF', 'LF', 'RF', 'LW', 'RW', 'CAM'].includes(player.position);
+    const isMid = ['CM', 'CDM', 'LM', 'RM'].includes(player.position);
+
+    for (let g = 0; g < myGoals; g++) {
+      const scoreProb = isAttacker ? 0.44 : isMid ? 0.22 : 0.08;
+      const assistProb = isAttacker ? 0.24 : isMid ? 0.34 : 0.14;
+      const roll = Math.random();
+      if (roll < scoreProb) playerGoals += 1;
+      else if (roll < scoreProb + assistProb) playerAssists += 1;
+    }
+
+    rating = Number(
+      clamp(
+        6.4 +
+          (won ? 0.7 : -0.45) +
+          playerGoals * 0.95 +
+          playerAssists * 0.55 +
+          (ovr - 65) * 0.015 +
+          (Math.random() * 0.7 - 0.25),
+        5.1,
+        9.9
+      ).toFixed(1)
+    );
+    isMotm = won && (rating >= 8.2 || playerGoals >= 2);
   }
-
-  const rating = Number(
-    clamp(
-      6.4 +
-        (won ? 0.7 : -0.45) +
-        playerGoals * 0.95 +
-        playerAssists * 0.55 +
-        (ovr - 65) * 0.015 +
-        (Math.random() * 0.7 - 0.25),
-      5.1,
-      9.9
-    ).toFixed(1)
-  );
-  const isMotm = won && (rating >= 8.2 || playerGoals >= 2);
 
   const roundResult = {
     myGoals,
