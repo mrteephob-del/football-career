@@ -41,6 +41,7 @@ import {
   getNationalityById,
 } from '../data/mockDatabase';
 import { calculateMarketValue, calculateOVR, formatCurrency } from '../engine/playerEngine';
+import { calculateMentalDisciplineRisk } from '../engine/matchEngine';
 import {
   SQUAD_STATUS_META,
   calculateNetWeeklyIncome,
@@ -714,17 +715,28 @@ export default function PlayerProfile() {
                     const avg = Math.round(
                       group.items.reduce((s, i) => s + i.value, 0) / group.items.length
                     );
+                    const mentalRisk =
+                      group.id === 'MENTAL' ? calculateMentalDisciplineRisk(player) : null;
                     return (
                       <div
                         key={group.id}
                         className="rounded-xl bg-slate-50/70 border border-slate-200/70 p-3.5 space-y-2.5"
                       >
-                        <div className="flex items-center justify-between">
-                          <span
-                            className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-md border ${group.tone}`}
-                          >
-                            {group.label}
-                          </span>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-md border ${group.tone}`}
+                            >
+                              {group.label}
+                            </span>
+                            {mentalRisk && (
+                              <span
+                                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${mentalRisk.badgeClass}`}
+                              >
+                                {mentalRisk.riskLabel}
+                              </span>
+                            )}
+                          </div>
                           <span className="font-stat text-xs font-extrabold text-slate-700">
                             เฉลี่ย {avg}
                           </span>
@@ -770,17 +782,28 @@ export default function PlayerProfile() {
                       group.keys.reduce((s, k) => s + (player.attributes?.[k] || 50), 0) /
                         group.keys.length
                     );
+                    const mentalRisk =
+                      group.id === 'MENTAL' ? calculateMentalDisciplineRisk(player) : null;
                     return (
                       <div
                         key={group.id}
                         className="rounded-xl bg-slate-50/70 border border-slate-200/70 p-3.5 space-y-2.5"
                       >
-                        <div className="flex items-center justify-between">
-                          <span
-                            className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-md border ${group.tone}`}
-                          >
-                            {group.label}
-                          </span>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-md border ${group.tone}`}
+                            >
+                              {group.label}
+                            </span>
+                            {mentalRisk && (
+                              <span
+                                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${mentalRisk.badgeClass}`}
+                              >
+                                {mentalRisk.riskLabel}
+                              </span>
+                            )}
+                          </div>
                           <span className="font-stat text-xs font-extrabold text-slate-700">
                             เฉลี่ย {avg}
                           </span>

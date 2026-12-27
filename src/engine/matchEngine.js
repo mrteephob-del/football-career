@@ -18,6 +18,7 @@ import {
   RANDOM_THAI_LAST_NAMES,
 } from '../data/mockDatabase.js';
 import { clamp, calculateOVR } from './playerEngine.js';
+import { ensureDetailedAttributes } from './detailedAttributes.js';
 import { checkInjury, applyInjuryToPlayer } from './trainingEngine.js';
 import { getDifficultyConfig } from './difficultyEngine.js';
 import { getPositionRawEvents } from './positionMatchEvents.js';
@@ -348,6 +349,66 @@ export function calculateKeyMomentProb(player, opponentOvr, actionType, extraMod
   };
 }
 
+/**
+ * Evaluates a player's Mental Discipline & Card Risk based on their 6 Mental attributes
+ * (Composure, Vision, Decisions, Work Rate, Determination, Leadership) + current Morale.
+ * Lower Mental score => significantly higher Yellow Card & Straight Red Card probability!
+ */
+export function calculateMentalDisciplineRisk(player) {
+  const d = ensureDetailedAttributes(player);
+  const mentalKeys = ['composure', 'vision', 'decisions', 'work_rate', 'determination', 'leadership'];
+  const mentalAvg = Math.round(
+    mentalKeys.reduce((sum, k) => sum + (Number(d[k]) || 50), 0) / mentalKeys.length
+  );
+  const composure = Number(d.composure) || 50;
+  const decisions = Number(d.decisions) || 50;
+  const morale = Number(player?.morale ?? 75);
+  const moralePenalty = morale < 45 ? (45 - morale) * 0.25 : 0;
+
+  // Weighted effective mental control (10..99)
+  const effectiveMental = clamp(
+    mentalAvg * 0.55 + composure * 0.25 + decisions * 0.2 - moralePenalty,
+    10,
+    99
+  );
+  const deficit = Math.max(0, 75 - effectiveMental); // 0 when Mental >= 75, up to 65 when Mental = 10
+
+  // Failed tackle card chance: 10% (high Mental) up to 72% (very low Mental)
+  const tackleCardChance = clamp(Math.round(10 + deficit * 0.95), 8, 72);
+  // Failed non-tackle temper/frustration/dissent card chance: 1% (high Mental) up to 36% (very low Mental)
+  const temperCardChance = clamp(Math.round(1 + deficit * 0.52), 1, 36);
+  // Portion of cards that become Straight Red: 6% (high Mental) up to 34% (very low Mental)
+  const straightRedShare = clamp(0.06 + deficit * 0.0042, 0.06, 0.34);
+
+  let riskTier = 'LOW';
+  let riskLabel = 'วินัยดีเยี่ยม (เสี่ยงใบเหลือง/แดงต่ำ)';
+  let badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  if (effectiveMental < 42) {
+    riskTier = 'VERY_HIGH';
+    riskLabel = 'อารมณ์ร้อนมาก (เสี่ยงใบเหลือง/แดงสูงมาก)';
+    badgeClass = 'bg-rose-50 text-rose-700 border-rose-200';
+  } else if (effectiveMental < 55) {
+    riskTier = 'HIGH';
+    riskLabel = 'จิตใจไม่นิ่ง (เสี่ยงใบเหลือง/แดงสูง)';
+    badgeClass = 'bg-orange-50 text-orange-700 border-orange-200';
+  } else if (effectiveMental < 68) {
+    riskTier = 'MEDIUM';
+    riskLabel = 'เสี่ยงใบเหลือง/แดงปานกลาง';
+    badgeClass = 'bg-amber-50 text-amber-700 border-amber-200';
+  }
+
+  return {
+    mentalAvg,
+    effectiveMental: Math.round(effectiveMental),
+    tackleCardChance,
+    temperCardChance,
+    straightRedShare,
+    riskTier,
+    riskLabel,
+    badgeClass,
+  };
+}
+
 export function resolveKeyMoment(player, opponentOvr, actionType, option = null, extraMods = {}) {
   const prob = calculateKeyMomentProb(player, opponentOvr, actionType, extraMods);
   const roll = Math.random() * 100;
@@ -372,27 +433,50 @@ export function resolveKeyMoment(player, opponentOvr, actionType, option = null,
     }
   }
 
-  // Discipline check on failed TACKLE (Yellow / 2nd Yellow -> Red / Straight Red)
-  if (!success && prob.actionType === 'TACKLE') {
-    const composure = getPlayerStat(player, 'composure');
-    const defending = getPlayerStat(player, 'defending');
-    const foulRisk = Math.max(8, Math.min(38, 34 - composure * 0.16 - defending * 0.12));
-    const foulRoll = Math.random() * 100;
+  // Discipline check scaled by player's Mental attributes (lower Mental => higher Yellow & Red Card risk!)
+  if (!success) {
+    const discipline = calculateMentalDisciplineRisk(player);
     const currentYellows = extraMods?.currentYellowCards ?? 0;
 
-    if (foulRoll <= foulRisk) {
-      const isStraightRed = foulRoll <= foulRisk * 0.15;
-      if (isStraightRed) {
-        redCard = true;
-        commentary = `${commentary ? `${commentary} ` : ''}🟥 ใบแดงโดยตรง! เข้าสกัดอันตรายเกินกว่าเหตุ ผู้ตัดสินไล่คุณออกจากสนามทันที!`;
-      } else {
-        yellowCard = true;
-        if (currentYellows >= 1) {
-          secondYellow = true;
+    if (prob.actionType === 'TACKLE') {
+      const defending = getPlayerStat(player, 'defending');
+      const defRelief = Math.max(0, (defending - 55) * 0.14);
+      const foulRisk = clamp(discipline.tackleCardChance - defRelief, 8, 75);
+      const foulRoll = Math.random() * 100;
+
+      if (foulRoll <= foulRisk) {
+        const isStraightRed = foulRoll <= foulRisk * discipline.straightRedShare;
+        if (isStraightRed) {
           redCard = true;
-          commentary = `${commentary ? `${commentary} ` : ''}🟨🟥 ใบเหลืองที่สองเป็นใบแดง! คุณถูกไล่ออกจากสนาม!`;
+          commentary = `${commentary ? `${commentary} ` : ''}🟥 ใบแดงโดยตรง! คุณควบคุมอารมณ์ไม่อยู่ เข้าสกัดอันตรายเกินกว่าเหตุ ผู้ตัดสินไล่ออกจากสนามทันที!`;
         } else {
-          commentary = `${commentary ? `${commentary} ` : ''}🟨 ผู้ตัดสินควักใบเหลืองเตือนจากการเข้าสกัดช้า!`;
+          yellowCard = true;
+          if (currentYellows >= 1) {
+            secondYellow = true;
+            redCard = true;
+            commentary = `${commentary ? `${commentary} ` : ''}🟨🟥 ใบเหลืองที่สองเป็นใบแดง! เข้าสกัดช้าเพราะสภาพจิตใจไม่นิ่ง ถูกไล่ออกจากสนาม!`;
+          } else {
+            commentary = `${commentary ? `${commentary} ` : ''}🟨 ผู้ตัดสินควักใบเหลืองเตือนจากการเข้าสกัดช้า (สภาพจิตใจไม่นิ่ง)!`;
+          }
+        }
+      }
+    } else if (discipline.effectiveMental < 68) {
+      // Frustration foul / dissent / reckless reaction on failed plays when Mental is low
+      const temperRoll = Math.random() * 100;
+      if (temperRoll <= discipline.temperCardChance) {
+        const isStraightRed = temperRoll <= discipline.temperCardChance * (discipline.straightRedShare * 0.85);
+        if (isStraightRed) {
+          redCard = true;
+          commentary = `${commentary ? `${commentary} ` : ''}🟥 ใบแดงโดยตรง! คุณหัวร้อนควบคุมอารมณ์ไม่อยู่ เล่นนอกเกมใส่คู่แข่งต่อหน้าผู้ตัดสิน!`;
+        } else {
+          yellowCard = true;
+          if (currentYellows >= 1) {
+            secondYellow = true;
+            redCard = true;
+            commentary = `${commentary ? `${commentary} ` : ''}🟨🟥 ใบเหลืองที่สองเป็นใบแดง! หัวร้อนโวยวายใส่ผู้ตัดสินจนถูกไล่ออกจากสนาม!`;
+          } else {
+            commentary = `${commentary ? `${commentary} ` : ''}🟨 ใบเหลือง! คุณหงุดหงิดจากจังหวะพลาดแล้วไปดึง/โวยวายใส่ผู้ตัดสินเพราะสภาพจิตใจยังไม่นิ่ง`;
+          }
         }
       }
     }
