@@ -514,6 +514,11 @@ export default function LeagueHub() {
           if (res) setLastCupResult(res);
         };
 
+        const confId =
+          continentalCup?.confederationId ||
+          currentCountry?.confederation_id ||
+          leagueCountry?.confederation_id ||
+          'UEFA';
         const cupLogoUrl = resolveContinentalCupLogoUrl(confId);
         if (!continentalCup) {
           return (

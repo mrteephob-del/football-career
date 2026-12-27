@@ -1097,40 +1097,9 @@ export default function MatchSimulator() {
                     <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300 mb-1">
                       Matchday Ready • {tacticFit.tacticLabel}
                     </p>
-                    <h3 className="text-lg sm:text-xl font-extrabold mb-3">
+                    <h3 className="text-lg sm:text-xl font-extrabold mb-4">
                       {currentFixture.homeClub.short_name} vs {currentFixture.awayClub.short_name}
                     </h3>
-
-                    {!isUnavailable && (
-                      <div className="mb-4 w-full max-w-sm">
-                        <p className="text-[11px] text-slate-300 mb-1.5">
-                          เลือกจังหวะการเล่นเริ่มต้น (Mentality)
-                        </p>
-                        <div className="grid grid-cols-3 gap-1.5">
-                          {MENTALITY_ORDER.map((mId) => {
-                            const prof = MENTALITY_PROFILES[mId];
-                            const active = mentality === mId;
-                            return (
-                              <button
-                                key={mId}
-                                type="button"
-                                onClick={() => setMentality(mId)}
-                                className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                                  active
-                                    ? 'bg-emerald-500 text-white border-emerald-400 shadow-sm'
-                                    : 'bg-slate-800/80 text-slate-200 border-white/15 hover:bg-slate-700/80'
-                                }`}
-                              >
-                                {prof.shortLabel}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <p className="text-[10px] text-slate-300 mt-1.5">
-                          {MENTALITY_PROFILES[mentality].description}
-                        </p>
-                      </div>
-                    )}
 
                     <button
                       type="button"
