@@ -34,6 +34,7 @@ import PitchPathLogo from './ui/PitchPathLogo';
 import PlayerAvatar from './ui/PlayerAvatar';
 import GameIcon3D from './ui/GameIcon3D';
 import ClubProfileModal from './ClubProfileModal';
+import SeasonCalendarModal from './SeasonCalendarModal';
 import {
   isSoundEnabled,
   playClick,
@@ -81,6 +82,7 @@ export default function LayoutShell({ children }) {
   const prevIdxRef = useRef(activeIdx);
   const [navDirection, setNavDirection] = useState('down');
   const [soundOn, setSoundOn] = useState(isSoundEnabled);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   useEffect(() => subscribeSoundChange(setSoundOn), []);
 
@@ -290,10 +292,21 @@ export default function LayoutShell({ children }) {
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-white/85 truncate mt-0.5">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-white">
-                    <GameIcon3D name="calendar" size={18} fallback={Calendar} />
-                    {gameDate.fullFormatted}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClick();
+                      setCalendarOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 font-bold text-white px-2 py-0.5 -ml-2 rounded-md bg-white/[0.08] hover:bg-white/[0.18] border border-white/15 transition-colors cursor-pointer shrink-0"
+                    title="เปิดปฏิทินโปรแกรมการแข่งขันทั้งหมด (ลีก / ถ้วยทวีป / ฟีฟ่าเดย์ / บอลโลก / งานประกาศรางวัล)"
+                  >
+                    <GameIcon3D name="calendar" size={16} fallback={Calendar} />
+                    <span>{gameDate.fullFormatted}</span>
+                    <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-emerald-500/25 text-emerald-200 border border-emerald-400/30">
+                      ปฏิทิน
+                    </span>
+                  </button>
                   <span className="hidden md:inline text-white/40">•</span>
                   <span className="hidden md:inline truncate">
                     {currentLeague?.name || 'ลีกเยาวชน'}
@@ -394,6 +407,9 @@ export default function LayoutShell({ children }) {
 
       {/* Global Club Profile Inspector Modal */}
       <ClubProfileModal />
+
+      {/* Interactive Season Calendar Modal */}
+      <SeasonCalendarModal open={calendarOpen} onClose={() => setCalendarOpen(false)} />
 
       {/* Mobile Dark Tactical Bottom Dock */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#080E19]/95 backdrop-blur-md border-t border-white/15 px-1.5 py-1.5 grid grid-cols-8 gap-0.5 text-white">
